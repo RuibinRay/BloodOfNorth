@@ -36,6 +36,7 @@ export async function opening() {
   await d.tap('KeyN');
   key('KeyW', true); await d.run(0.75);
   assert(g.player.walking && g.player.speed > 1 && g.player.speed < 1.8, 'walk pace');
+  assert(!g.contacts.prints.length, 'snow prints on dry ground');
   key('ShiftLeft', true); await d.run(0.6);
   assert(g.player.sprinting && g.player.speed > 4, 'sprint override');
   key('ShiftLeft', false); await d.run(0.6);
@@ -178,4 +179,43 @@ export async function hill() {
   for (let i = 0; i < 300 && !el('#tomenu'); i++) await d.run(1, 30);
   assert(q.isDone('q_lesson') && el('#tomenu'), 'could not finish at the stone at ' + where());
   return 'walked from the gate, spoke with Little Brokk and finished at the stone';
+}
+
+async function gather(i) {
+  const label = await walkToMarker(24);
+  assert(g.interaction?.id.startsWith('sap'), 'tree ' + i + ' unreachable, ' + label);
+  const tree = Number(g.interaction.id.slice(3));
+  assert(!g.state.flags.cutSpruces?.includes(tree), 'walked to a harvested tree');
+  await d.use(); await d.run(2);
+  assert(g.inventory.count('bough') === i && g.state.flags.cutSpruces.length === i, 'missing bough ' + i);
+}
+
+export async function winter() {
+  g.startAt('q_white'); g.guided = true; await d.run(20);
+  assert(q.at('q_white', 'boughs'), 'winter opening');
+  await gather(1);
+  g.draw();
+  const { prints, batch } = g.contacts, count = prints.length;
+  assert(count >= 3 && count <= 36 && batch.count >= 2 * count, 'footprints missing or unbounded');
+  await d.run(1);
+  assert(prints.length === count, 'footsteps while stationary');
+  await wait(350); await d.run(0.2); g.draw(); await wait(200); await snap('winter-guide');
+  await gather(2);
+  assert(saved().flags.cutSpruces?.length === 2, 'partial gathering checkpoint missing');
+  await d.run(31); g.draw();
+  assert(!prints.length, 'bootprints did not expire');
+  return count + ' bootprints after first walk, expired after 30 seconds';
+}
+
+export async function winterResume() {
+  g.loadGame('campaign'); await d.run(1);
+  assert(q.at('q_white', 'boughs') && g.inventory.count('bough') === 2, 'lost boughs on reload');
+  assert(g.story.ch2.saplings.filter(s => s.cut).length === 2, 'cut trees returned');
+  await gather(3); await gather(4);
+  assert(q.at('q_white', 'shelter'), 'four boughs should open shelter step');
+  const label = await walkToMarker(25);
+  assert(g.interaction?.id === 'shelter', 'lean-to unreachable, ' + label);
+  await d.use(); await d.run(4);
+  assert(q.at('q_white', 'food') && !g.inventory.count('bough'), 'shelter did not use the boughs');
+  return 'resumed mid-gather, cut remaining trees and repaired the shelter';
 }

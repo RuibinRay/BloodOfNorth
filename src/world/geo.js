@@ -51,7 +51,7 @@ const GROUND = `
 const GROUND_BUMP = `
         {
           vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx);
-          float det = dot(sx, r1), k = 0.045 * (1.0 - smoothstep(18.0, 60.0, length(vViewPosition)));
+          float det = dot(sx, r1), k = 0.016 * (1.0 - smoothstep(8.0, 38.0, length(vViewPosition)));
           vec2 dh = vec2(dFdx(gH), dFdy(gH)) * k;
           normal = normalize(abs(det) * normal - sign(det) * (dh.x * r1 + dh.y * r2));
         }`;
@@ -190,7 +190,12 @@ export function patch(mat, { sway = 0, snow = 1, detail = null, upNormal = false
       .replace('#include <common>', `#include <common>\nuniform float uSnow;\nvarying float vSnowF;\nvarying vec3 vGround;\nvarying float vSteep;\nvarying vec3 vGN;\n${detail ? 'uniform sampler2D uDetail;\nuniform sampler2D uGrass;\nuniform sampler2D uSand;\nuniform sampler2D uRock;\nuniform sampler2D uFoam;\nuniform sampler2D uDirt;\nuniform sampler2D uForest;\nuniform sampler2D uSnowT;\nuniform sampler2D uCliff;\nuniform float uTime;\nfloat gH = 0.0;' : ''}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         ${detail ? GROUND : ''}
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.9, 0.96), clamp(uSnow * ${snow.toFixed(2)} * vSnowF, 0.0, 1.0));`);
+        float cover = clamp(uSnow * ${snow.toFixed(2)} * vSnowF, 0.0, 1.0);
+        vec3 powder = vec3(0.86, 0.9, 0.96);
+        ${detail ? `powder *= clamp(mix(vec3(1.0), gW, 0.55), vec3(0.65), vec3(1.2))
+          * (0.78 + 0.22 * smoothstep(0.02, 0.16, gLum));
+        gH = mix(gH, dot(gW, vec3(0.333)), cover);` : ''}
+        diffuseColor.rgb = mix(diffuseColor.rgb, powder, cover);`);
     if (detail) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + GROUND_BUMP);
     if (upNormal) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vNormal);');
   };

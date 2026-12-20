@@ -81,7 +81,6 @@ export class Sky {
     this.sun.shadow.mapSize.set(2048, 2048);
     const sc = this.sun.shadow.camera;
     sc.left = -58; sc.right = 58; sc.top = 58; sc.bottom = -58; sc.near = 1; sc.far = 320;
-    this.sun.shadow.bias = -0.0005; this.sun.shadow.normalBias = 0.5;
     scene.add(this.sun, this.sun.target);
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 0.8);
     scene.add(this.hemi);
@@ -107,6 +106,10 @@ export class Sky {
 
   setQuality(q) {
     const size = q === 'high' ? 4096 : q === 'low' ? 1024 : 2048;
+    // The shadow camera spans 116 metres. Scale offsets with its texels so the
+    // northern sun doesn't push a person's shadow metres away from their boots.
+    this.sun.shadow.normalBias = 116 / size * 0.85;
+    this.sun.shadow.bias = -0.00006 * 2048 / size;
     if (this.sun.shadow.mapSize.x !== size) {
       this.sun.shadow.mapSize.set(size, size);
       if (this.sun.shadow.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; }
@@ -150,7 +153,7 @@ export class Sky {
     this.sun.target.position.copy(focus);
     this.hemi.color.copy(top).lerp(hor, 0.5).multiplyScalar(1.4);
     this.hemi.groundColor.setRGB(0.2, 0.17, 0.13).multiplyScalar(lerp(0.25, 1, dayF));
-    this.hemi.intensity = lerp(0.5, 1.05, dayF) + oc * 0.25 + this.fireGlow * 0.25;
+    this.hemi.intensity = lerp(0.5, 0.86, dayF) + oc * 0.25 + this.fireGlow * 0.25;
     if (this.fireGlow > 0) this.hemi.color.lerp(C(0.9, 0.42, 0.18), this.fireGlow * 0.35);
 
     // fog
@@ -187,7 +190,7 @@ export class Sky {
       if (this.envTarget) this.envTarget.dispose();
       this.envTarget = rt;
       this.scene.environment = rt.texture;
-      this.scene.environmentIntensity = 0.8;
     }
+    this.scene.environmentIntensity = lerp(0.8, 0.56, dayF);
   }
 }

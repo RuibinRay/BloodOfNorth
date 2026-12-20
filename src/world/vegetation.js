@@ -124,35 +124,98 @@ function plantKind(x, z, h) {
   if (r < (meadow ? 0.5 : 0.08) && fd < 0.3) return 2;
   return hash(z, x) < 0.3 ? 1 : 0;
 }
-/** Three crossed cards a metre square standing on their foot (the instance scales them), lighter toward the top. */
+/** Fan the stems out from a common root. Light them as a canopy, so every plane
+ *  in the same tuft sees the same sky, regardless of its angle to the sun. */
 function plantGeo() {
   const cards = [];
   for (let k = 0; k < 3; k++) {
     const g = new THREE.PlaneGeometry(1, 1, 1, 2); g.translate(0, 0.5, 0);
     const p = g.attributes.position, col = new Float32Array(p.count * 3);
-    for (let i = 0; i < p.count; i++) { const t = p.getY(i), c = 0.82 + t * 0.3; col[i * 3] = c; col[i * 3 + 1] = c; col[i * 3 + 2] = c; }
+    for (let i = 0; i < p.count; i++) {
+      const t = p.getY(i), x = p.getX(i), c = 0.38 + 0.68 * t;
+      p.setXYZ(i, x * (0.74 + 0.51 * t), t * (1 - k * 0.105 + 0.09 * x), (k - 0.8) * 0.19 * t * t);
+      col[i * 3] = c; col[i * 3 + 1] = c; col[i * 3 + 2] = c;
+    }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    g.rotateY((k * Math.PI) / 3); cards.push(g);
+    g.rotateY((k * Math.PI) / 3);
+    for (let i = 0; i < p.count; i++) g.attributes.normal.setXYZ(i, 0, 1, 0);
+    cards.push(g);
   }
   return merge(cards);
 }
 /** The tufts' material: the plant sheet, cut out where it is clear, each tuft reading its own square (aCell). */
 function plantMaterial(url) {
   const map = new THREE.TextureLoader().load(url); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
-  const mat = patch(new THREE.MeshLambertMaterial({ map, vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.42 }), { sway: 0.07, snow: 1, upNormal: true });
+  const mat = patch(new THREE.MeshLambertMaterial({ map, vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.47 }), { sway: 0.13, snow: 0.65, upNormal: true });
   const base = mat.onBeforeCompile;
   mat.onBeforeCompile = (sh, r) => {
     base(sh, r);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aCell;')
+    // Sink every tuft by the same world-space depth as the snow builds up.
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uSnow;\nattribute vec2 aCell;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y -= uSnow * 0.19 / max(0.1, length(instanceMatrix[1].xyz));')
       .replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = vMapUv * vec2(1.0 / 3.0, 0.5) + aCell;');
     // A blade's tip is thin: as the picture is drawn smaller (its smaller mip levels) the tip fades below the cut and
     // the tuft would end in a flat edge. So the farther down the mip chain, the more its edge is lifted.
     sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
         { vec2 tx = vMapUv * vec2(768.0, 512.0); float lod = max(0.0, 0.5 * log2(max(dot(dFdx(tx), dFdx(tx)), dot(dFdy(tx), dFdy(tx)))));
-          diffuseColor.a *= 1.0 + lod * 0.45; }`);
+          diffuseColor.a *= 1.0 + min(lod, 4.0) * 0.15; }`);
   };
   const key = mat.customProgramCacheKey; mat.customProgramCacheKey = () => key() + '_plants';
   return mat;
+}
+
+// Low, broad patches of grass between the taller flowering stalks. Keep the same
+// random stream for the trees, paths and props. The coast and valley share the palette.
+function plantScale(s, kind, sc, x, z) {
+  const [w, h] = PLANTS[kind].size;
+  const spread = kind < 2 ? 1.38 : 1.08;
+  const height = kind < 2 ? 0.46 + hash(x + 5, z) * 0.45 : 0.92;
+  s.set(w * sc * spread, h * sc * height, w * sc * spread);
+}
+function plantTint(col, kind, k, kg) {
+  if (kind < 2) col.setRGB(k * (0.98 + kg * 0.21), k * 0.89, k * 0.76);
+  else if (kind === 4) col.setRGB(1.25, 1.18, 1.22);
+  else col.setRGB(0.85 + k * 0.2, 0.85 + k * 0.2, 0.82 + k * 0.2);
+}
+
+// Bake soft shade into the valley's colour map once, before its first upload.
+// A maximum avoids black seams where walls, tree trunks and plants overlap.
+function shadeValley(world, positions, count, bushes, rocks) {
+  const canvas = world.terrain.albedoCanvas, n = canvas.width, pixels = n / (HALF * 2);
+  const shade = new Uint8Array(n * n);
+  function spot(x, z, radius, strength) {
+    const u = (x + HALF) * pixels - 0.5, v = (z + HALF) * pixels - 0.5, r = radius * pixels;
+    for (let j = Math.max(0, Math.ceil(v - r)); j <= v + r && j < n; j++)
+      for (let i = Math.max(0, Math.ceil(u - r)); i <= u + r && i < n; i++) {
+        const fall = 1 - ((i - u) ** 2 + (j - v) ** 2) / (r * r), index = j * n + i;
+        if (fall > 0) shade[index] = Math.max(shade[index], strength * fall * fall);
+      }
+  }
+  for (let i = 0; i < count; i++) spot(positions[i * 2], positions[i * 2 + 1], 0.79, 36);
+  for (const obj of bushes) spot(obj.x, obj.z, 1.4 * obj.sc, 55);
+  for (const obj of rocks) spot(obj.x, obj.z, 1.6 * obj.sc, 72);
+  for (const objects of world.grid.values()) for (const o of objects) {
+    if (Math.abs(o.x) < HALF && Math.abs(o.z) < HALF) spot(o.x, o.z, o.r * 1.4 + (o.h > 6 ? 1.7 : 0.65), 83);
+  }
+  for (const b of world.boxes) {
+    if (Math.abs(b.x) >= HALF || Math.abs(b.z) >= HALF) continue;
+    const pad = b.h > 3 ? 1.7 : 0.85, span = b.hw + b.hd + pad;
+    for (let j = Math.max(0, Math.floor((b.z - span + HALF) * pixels)); j < (b.z + span + HALF) * pixels && j < n; j++)
+      for (let i = Math.max(0, Math.floor((b.x - span + HALF) * pixels)); i < (b.x + span + HALF) * pixels && i < n; i++) {
+        const dx = (i + 0.5) / pixels - HALF - b.x, dz = (j + 0.5) / pixels - HALF - b.z;
+        const x = Math.max(0, Math.abs(dx * b.c - dz * b.s) - b.hw);
+        const z = Math.max(0, Math.abs(dx * b.s + dz * b.c) - b.hd);
+        const fall = 1 - Math.hypot(x, z) / pad, index = j * n + i;
+        if (fall > 0) shade[index] = Math.max(shade[index], 78 * fall * fall);
+      }
+  }
+  const ctx = canvas.getContext('2d'), image = ctx.getImageData(0, 0, n, n);
+  for (let i = 0; i < shade.length; i++) if (shade[i]) {
+    const light = 1 - shade[i] / 255;
+    for (let c = 0; c < 3; c++) image.data[4 * i + c] *= light;
+  }
+  ctx.putImageData(image, 0, 0);
+  world.terrain.mesh.material.map.needsUpdate = true;
 }
 
 const PICTURED = new Map();
@@ -288,14 +351,15 @@ export function scatterVegetation(scene, world, quality) {
     if (world.pointInBox(x, z, 0.2)) continue;
     const sc = 0.7 + R() * 0.9;
     e.set(0, R() * 6.28, 0); q.setFromEuler(e); v.set(x, h - 0.03, z);
-    const kind = plantsPic ? plantKind(x, z, h) : 0, [pw, ph] = PLANTS[kind].size; // (its own dice: the valley's random stream is used as before)
-    if (plantsPic) s.set(pw * sc, ph * sc, pw * sc); else s.set(sc, sc, sc);
+    const kind = plantsPic ? plantKind(x, z, h) : 0;
+    if (plantsPic) plantScale(s, kind, sc, x, z); else s.set(sc, sc, sc);
     m4.compose(v, q, s).toArray(gm, n * 16); gxz[n * 2] = x; gxz[n * 2 + 1] = z; gk[n * 2] = (kind % 3) / 3; gk[n * 2 + 1] = 1 - (((kind / 3) | 0) + 1) / 2;
     const k = 0.75 + R() * 0.5, kg = R();
-    if (!plantsPic) col.setRGB(k * (0.95 + kg * 0.3), k, k * 0.85); else if (kind < 2) { const kk = 1.1 + (k - 1) * 0.5; col.setRGB(kk * (1.12 + kg * 0.18), kk * 1.08, kk * 0.82); } // the painted grass is darker than the ground's: lifted to meet it else col.setRGB(0.85 + k * 0.2, 0.85 + k * 0.2, 0.82 + k * 0.2); // grass is tinted as before; flowers keep their own colours
+    if (plantsPic) plantTint(col, kind, k, kg); else col.setRGB(k * (0.95 + kg * 0.3), k, k * 0.85);
     col.toArray(gc, n * 3);
     n++;
   }
+  shadeValley(world, gxz, n, bushes, rocks);
   const grassG = plantsPic ? plantGeo() : grassGeo(); // a blade is a few centimetres wide: past ninety metres or so it is less than a pixel, so the cells out there are not drawn
   for (const idx of byCell(n, 40, (i) => [gxz[i * 2], gxz[i * 2 + 1]])) cellOf(grassG, grassMat, gm, gc, idx, { cast: false, range: grassRange, extra: plantsPic ? { name: 'aCell', data: gk, size: 2 } : null });
   // the sea chart: wind-bent pines and birch in groves, boulders on every shore (own random stream, so
@@ -386,11 +450,11 @@ export function scatterVegetation(scene, world, quality) {
       const x = P.x + (G.R() - 0.5) * 2 * P.half, z = P.z + (G.R() - 0.5) * 2 * P.half, ry = G.R() * 6.28, sc = 0.95 + G.R() * 0.85, k = 0.8 + G.R() * 0.4, kg = G.R();
       const h = heightAt(x, z);
       if (h < 0.35 || h > 40 || slopeAt(x, z) > 0.75 || !P.clear(x, z) || world.pointInBox(x, z, 0.3)) continue;
-      const kind = isleKind(x, z, h, P), [pw, ph] = PLANTS[kind].size;
-      e.set(0, ry, 0); q.setFromEuler(e); v.set(x, h - 0.03, z); s.set(pw * sc, ph * sc, pw * sc);
+      const kind = isleKind(x, z, h, P);
+      e.set(0, ry, 0); q.setFromEuler(e); v.set(x, h - 0.03, z); plantScale(s, kind, sc, x, z);
       m4.compose(v, q, s).toArray(G.m, G.k * 16); G.xz[G.k * 2] = x; G.xz[G.k * 2 + 1] = z;
       G.cell[G.k * 2] = (kind % 3) / 3; G.cell[G.k * 2 + 1] = 1 - (((kind / 3) | 0) + 1) / 2;
-      if (kind < 2) { const kk = 1.1 + (k - 1) * 0.5; col.setRGB(kk * (1.12 + kg * 0.18), kk * 1.08, kk * 0.82); } else if (kind === 4) col.setRGB(1.25, 1.18, 1.22); else col.setRGB(0.85 + k * 0.2, 0.85 + k * 0.2, 0.82 + k * 0.2); // heather is a dark picture: lifted, so it does not read as a hole in the grass
+      plantTint(col, kind, k, kg);
       col.toArray(G.c, G.k * 3); G.k++;
     }
     if (G.i < G.n) return false;

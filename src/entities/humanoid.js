@@ -329,6 +329,7 @@ export class Humanoid {
     const sk = new THREE.Skeleton(bones, bones.map(() => new THREE.Matrix4())), reach = Math.max(1, L.scale);
     this.bodyMesh = fuse(skin, bones, sk, true, reach, L); this.faceMesh = fuse(faceSkin, bones, sk, false, reach);
     this.bodyMesh.name = 'body'; this.faceMesh.name = 'face';
+    this.bodyMesh.receiveShadow = this.faceMesh.receiveShadow = true;
     this.root.add(this.bodyMesh, this.faceMesh);
 
     this.cur = {}; this.tgt = {};

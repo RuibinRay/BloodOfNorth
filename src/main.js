@@ -12,6 +12,7 @@ import { initMaterials, shared, cullHazed } from './world/geo.js';
 import { World } from './world/world.js';
 import { rideSwell, settle } from './world/float.js';
 import { Sky } from './world/sky.js';
+import { ContactShadows } from './world/contact.js';
 import { FX } from './world/fx.js';
 import { Player } from './entities/player.js';
 import { Humanoid } from './entities/humanoid.js';
@@ -82,6 +83,7 @@ class Game {
     initMaterials();
     this.world = new World().build(this.scene, this.settings.quality);
     this.sky = new Sky(this.scene, renderer);
+    this.contacts = new ContactShadows(this.scene);
     this.fx = new FX(this.scene, renderer);
     this.wildlife = new Wildlife(this);
     this.player = new Player(this);
@@ -180,6 +182,7 @@ class Game {
   draw() {
     this.renderer.info.reset();
     rideSwell(this, this.frameDt || 1 / 60); // ships, and those aboard, ride the swell for this picture only (float.js)
+    this.contacts.update(this);
     this.world.veg.update(this.camera, this.scene.fog.density); // only the trees, rocks and grass worth drawing from here
     cullHazed(this.camera, this.scene.fog.density);             // and no far island or far town the haze has taken
     if (this.settings.bloom !== false && this.settings.quality !== 'low' && this.composer) {

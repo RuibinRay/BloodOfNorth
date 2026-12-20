@@ -47,12 +47,15 @@ export class Player {
     this.backAxe = null;
     this.h.onStep = () => {
       const snow = shared.uSnow.value > 0.35;
+      if (snow && this.moving && !this.riding && this.float == null && game.mode === 'play')
+        game.contacts.leavePrint(game, this);
       game.audio.play('step', { snow, vol: this.crouch ? 0.25 : this.sprinting ? 1.2 : this.walking ? 0.5 : 0.8 });
       if (snow && !this.crouch) game.fx.burst('snowpuff', this.pos.x, this.pos.y + 0.05, this.pos.z, 2);
     };
   }
 
   teleport(x, z, yaw = this.yaw) {
+    this.game.contacts.prints.length = 0;
     this.trail.stop(); this.cam.lookFree = 0;
     this.pos.set(x, this.game.world.groundAt(x, z), z);
     this.yaw = yaw; this.root.rotation.y = yaw; this.speed = 0;

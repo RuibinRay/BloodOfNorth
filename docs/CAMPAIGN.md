@@ -24,6 +24,10 @@ Release **O** to stop, steer manually to take over, or hold **Shift** and move t
 
 The route search covers up to 80 metres and requires objective markers. It avoids buildings, trees, deep water and sharp drops. If the path is blocked, walk around the obstacle and try again. Combat, mounted travel, raven flight, the ice crossing and selected dangerous sequences stay manual.
 
+### The Long White
+
+Hold **O** to approach the nearest uncut young spruce. Press **E** to use the axe and collect a bough. Each cut saves your progress. After the fourth, follow the diamond back to the lean-to and press **E** to lay the boughs over it. Look for deer tracks by the old birch. Eirik's own bootprints disappear after 30 seconds of play.
+
 ## How chapters open
 
 The left page shows all eight parts of the story. Each mark represents one chapter. Select a chapter you reached to see its painting, revealed objectives and items found. **Back to current chapter** returns to your active page. The HUD shows the chapter and objective numbers. The Journal tab still lists side quests.
@@ -51,5 +55,6 @@ The campaign uses a browser-local checkpoint named `botn.save.campaign`. Open **
 
 - The campaign suite uses an isolated Chrome profile. It checks walking and sprinting, walks to the opening speakers and chopping block, performs the conversations and timed strikes, verifies a saved item and resumes on another page. It takes manual control, then follows Ragnar to the meadow. It also starts the last chapter at the gate and walks to the birch, interacts with Little Brokk and the raven, and waits through the finale.
 - Run `node --test tools/check/trail.test.mjs` for obstacle avoidance, interaction distance and manual control checks.
+- Run `node tools/campaign.mjs --winter` for a focused check of snow prints, four guided approaches, a checkpoint reload after two cuts and the shelter repair. This is also part of the campaign suite.
 - A separate pass sends the expected events to the quest system and checks each step, count, checkpoint, summary button and ending. It replaces scene setup, cutscenes and actual page reloads during this pass. This checks ordering and state transitions. It cannot establish that every corresponding action works in the world.
 - The existing check suite opens each chapter, checks performance budgets and translations, and runs selected companion and shield-wall battles. A continuous player run remains the way to verify all routes, balance and story pacing.

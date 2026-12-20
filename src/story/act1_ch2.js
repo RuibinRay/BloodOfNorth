@@ -51,6 +51,7 @@ export class Chapter2 {
     g.audio.setMusic('sorrow');
 
     SAPLINGS.forEach(([dx, dz], i) => {
+      if (this.st.flags.cutSpruces?.includes(i)) { this.saplings.push({ cut: true }); return; }
       const x = CAMP.x + dx, z = CAMP.z + dz;
       const m = new THREE.Mesh(merge([
         tint(at(cyl(0.04, 0.07, 1.0, 5), 0, 0.5, 0), 0x4a382a, 0.2, 1), tint(at(cone(0.78, 1.3, 7), 0, 1.25, 0), 0x1f3a27, 0.3, 2),
@@ -84,6 +85,16 @@ export class Chapter2 {
   // =====================================================================================
   // Camp tasks
   // =====================================================================================
+  nextSpruce() {
+    const p = this.g.player.pos;
+    let best = Infinity, goal = null;
+    for (const tree of this.saplings) {
+      if (tree.cut) continue;
+      const { x, y, z } = tree.m.position, gap = dist(p, x, z);
+      if (gap < best) { best = gap; goal = { x, y: y + 3.3, z }; }
+    }
+    return goal;
+  }
   cutBough(i) {
     const g = this.g, p = g.player, s = this.saplings[i];
     if (!s || s.cut || p.frozen) return;
@@ -95,8 +106,11 @@ export class Chapter2 {
       onEnd: () => {
         if (n < 2) return swing(n + 1);
         s.cut = true; g.scene.remove(s.m); g.world.removeInteractable('sap' + i);
+        (this.st.flags.cutSpruces ||= []).push(i);
         p.h.hold('R', null); p.showBackAxe(true); p.faceTarget = null; p.frozen = false;
         g.inventory.add('bough', 1); g.quests.notify('event', 'bough');
+        // The final cut enters the shelter step and saves through the quest system.
+        if (g.guided && g.quests.at('q_white', 'boughs')) g.autosave();
       },
     });
     swing(1);

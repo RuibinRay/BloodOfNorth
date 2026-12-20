@@ -31,7 +31,7 @@ kbd { font: 600 0.82em/1 ui-monospace, Menlo, monospace; background: rgba(20, 16
 #tracker .q b { display: block; font-size: 15px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--gold-hi); font-weight: 600; }
 #tracker .q.side b { color: var(--parch); font-size: 12.5px; }
 #tracker .q span { display: block; font-size: 14.5px; line-height: 1.35; margin-top: 3px; }
-#tracker .q em { font-style: normal; color: var(--gold-hi); }
+#tracker .q em { font-style: normal; color: var(--gold-hi); white-space: nowrap; }
 
 #hint { position: absolute; top: 58px; left: 20px; max-width: min(380px, 36vw); padding: 10px 14px; font-size: 14.5px; line-height: 1.45; background: rgba(12, 10, 8, 0.7); border-left: 2px solid var(--gold); opacity: 0; transition: opacity 0.35s; }
 #hint.on { opacity: 1; }
@@ -39,6 +39,7 @@ kbd { font: 600 0.82em/1 ui-monospace, Menlo, monospace; background: rgba(20, 16
 #hint .tip.alone { margin-top: 0; padding-top: 0; border-top: 0; font-size: inherit; opacity: 1; }
 
 #bars { position: absolute; left: 22px; bottom: 22px; width: 250px; }
+#bars:has(.bar.lab.on)::before { content: ""; position: absolute; inset: -16px -55px -22px -22px; background: radial-gradient(ellipse at bottom left, rgba(19, 15, 13, .87) 10%, rgba(19, 15, 13, .56) 55%, transparent 74%); z-index: -1; }
 .bar { position: relative; height: 9px; margin-top: 6px; background: rgba(10, 8, 6, 0.72); border: 1px solid rgba(231, 217, 187, 0.35); }
 .bar i { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; transition: width 0.12s linear; }
 #bar-health { height: 12px; }

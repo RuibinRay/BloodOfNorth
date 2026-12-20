@@ -914,6 +914,7 @@ export class Act1 {
   markerFor(step) {
     const m = step && step.marker;
     if (!m) return null;
+    if (this.g.guided && step.key === 'bough') return this.ch2.nextSpruce();
     if (m.dyn && this.st.stage === 'act2') return this.a2.dyn(m.dyn);
     if (m.dyn && this.st.stage === 'ch3') return this.ch3.dyn(m.dyn);
     if (m.npc) { const n = this.npc(m.npc); return n && n.visible ? { x: n.pos.x, z: n.pos.z, y: n.pos.y + n.h.headHeight() + 0.45 } : null; }

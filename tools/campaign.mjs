@@ -6,7 +6,8 @@ await server.listen();
 let browser;
 try {
   browser = await Browser.launch();
-  const visits = process.argv.includes('--hill') ? ['hill'] : ['opening', 'resume', 'jump', 'sequence', 'ending', 'hill'];
+  const visits = process.argv.includes('--hill') ? ['hill'] : process.argv.includes('--winter') ? ['winter', 'winterResume'] :
+    ['opening', 'resume', 'jump', 'sequence', 'ending', 'hill', 'winter', 'winterResume'];
   for (const name of visits) {
     const { value, thrown } = await browser.run(server.resolvedUrls.local[0],
       `(async () => (await import('/tools/check/campaign.js')).${name}())()`);
