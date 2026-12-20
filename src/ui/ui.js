@@ -14,6 +14,7 @@ import { icon, itemIcon, questIcon, ARTS } from './icons.js';
 import { SIZE, HALF } from '../world/terrain.js';
 import { paintChart, labeller, SEA_VIEW, REALM_VIEW } from './chart.js';
 import { Minimap } from './minimap.js';
+import { walkTarget } from '../systems/trail.js';
 import { tr, getLang, isCJK, LANGS, setLang, onLang, canvasFont } from '../i18n/i18n.js';
 import { SLOW, FALLS } from './playtest.js';
 const TOWN_LABELS = { hunt: { camp: 'The camp', tannery: 'Tannery yard', harbor: 'Harbor', mews: 'Mews' }, wessex: { quay: 'Quay', market: 'Market', church: 'Church', hall: "The reeve's hall", farm: 'Farm', wall: 'Harbor wall' }, hedeby: { h1: 'First headland', h2: 'Second headland', h3: 'Third headland', beach: 'Beach' }, bjornstead: { hall: "Bjorn's hall", thing: 'Thing stones', birch: 'The old birch', pier: 'Harbour', smithy: 'Smithy', field: 'Barley', pasture: 'Pasture', bridge: 'Bridge', timber: 'Timber' }, kaupang: { quay: 'Quay', market: 'Market', pen: 'Thrall pen', tavern: 'Tavern', thing: 'Thing', skerry: 'The Skerries' } };
@@ -235,7 +236,10 @@ export class UI {
     this.e.tracker.innerHTML = list.map(({ id, def, q, step }) => {
       const n = step.count > 1 ? ` <em>${Math.min(q.count, step.count)} / ${step.count}</em>` : ''; // the numbers need no words
       const progress = this.g.guided && ORDER.includes(id) ? `<small>${esc(tr('Chapter {0} / {1}', ORDER.indexOf(id) + 1, ORDER.length))} · ${esc(tr('Step {0} / {1}', q.step + 1, def.steps.length))} · ${esc(this.g.input.label('journal'))}</small>` : '';
-      return `<div class="q ${def.kind}">${progress}<b>${icon(questIcon(id, def.kind))}${esc(T(def.title))}</b><span>${esc(this.g.fmt(step.text))}${n}</span></div>`;
+      const face = progress && step.marker?.npc && portraitOf(step.marker.npc);
+      const picture = face ? `<img class="contact" src="${face}" alt="">` : '';
+      const track = progress ? `<div class="step-track">${def.steps.map((s, i) => `<i class="${i < q.step ? 'done' : i === q.step ? 'current' : ''}"></i>`).join('')}</div>` : '';
+      return `<div class="q ${def.kind}">${picture}${progress}<b>${icon(questIcon(id, def.kind))}${esc(T(def.title))}</b><span>${esc(this.g.fmt(step.text))}${n}</span>${track}</div>`;
     }).join('');
   }
 
@@ -352,10 +356,15 @@ export class UI {
     // Keep a bearing when the diamond is behind Eirik or off screen. This is a compass, not a route through walls.
     if (g.guided) {
       const dist = mk && Math.hypot(mk.x - p.pos.x, mk.z - p.pos.z);
-      const bearing = mk && p.cam.yaw - Math.atan2(mk.x - p.pos.x, mk.z - p.pos.z);
-      const arrow = '↑↗→↘↓↙←↖'[Math.round(bearing * 4 / Math.PI) & 7];
-      const label = !shown && dist > 3.5 && g.mode === 'play' ? `${arrow}  ${Math.round(dist)} m` : '';
-      if (this.e.tracker.dataset.bearing !== label) this.e.tracker.dataset.bearing = label;
+      const target = p.trail.path?.[0] || mk;
+      const angle = target && p.cam.yaw - Math.atan2(target.x - p.pos.x, target.z - p.pos.z);
+      const arrow = '↑↗→↘↓↙←↖'[Math.round(angle * 4 / Math.PI) & 7];
+      const direction = !shown && dist > 3.5 && g.mode === 'play' ? `${arrow}  ${Math.round(dist)} m` : '';
+      const help = walkTarget(g, trk, mk) && dist > 2.5 && !p.crouch ?
+        (p.trail.step ? tr('Walking') : tr('Hold {0} to walk', g.input.label('trail'))) : '';
+      const label = [direction, help].filter(Boolean).join('  ·  ');
+      const main = this.e.tracker.querySelector('.main');
+      if (main && main.dataset.bearing !== label) main.dataset.bearing = label;
     }
 
     // interaction prompt
@@ -510,7 +519,8 @@ export class UI {
           return `<span>${pic ? `<img src="${pic}" alt="">` : ''}${E(ITEMS[item]?.name || item)}</span>`;
         }).join('')}</div>` : ''}
         ${done(id) ? `<h4>${next ? E('Next') + ' · ' + E(QUESTS[next].title) : E('The End')}</h4>` : ''}
-        ${done(id) ? '' : `<p class="muted">${E('Walk or jog with {0}. Hold {1} to sprint. Use {2} to interact.', g.input.label('pace'), g.input.label('sprint'), g.input.label('interact'))}</p>`}
+        ${done(id) ? '' : `<p class="muted">${E('Walk or jog with {0}. Hold {1} to sprint. Use {2} to interact.', g.input.label('pace'), g.input.label('sprint'), g.input.label('interact'))}
+        ${E('Hold {0} to follow a nearby objective on foot. Release to stop.', g.input.label('trail'))}</p>`}
         ${g.started ? '' : `<p class="muted">${E('This campaign saves separately. Chapter jumps and manual copies use the regular autosave.')}</p>`}</div>`;
       article.scrollTop = 0;
       body.querySelectorAll('[data-chapter]').forEach((b) => b.setAttribute('aria-current', String(b.dataset.chapter === id)));

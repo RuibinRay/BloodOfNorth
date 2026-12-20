@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { clamp, damp, dampAngle, lerp, angleDiff } from '../core/util.js';
 import { Humanoid, makeItem } from './humanoid.js';
+import { Trail } from '../systems/trail.js';
 import { shared } from '../world/geo.js';
 import { WEAPONS, MELEE_ORDER, ravenFeeder } from '../data/weapons.js';
 import { ITEMS } from '../data/act1.js';
@@ -34,6 +35,7 @@ export class Player {
     this.h = new Humanoid(EIRIK_CHILD);
     this.root = this.h.root; this.pos = this.root.position;
     this.yaw = Math.PI; this.speed = 0; this.moving = false;
+    this.trail = new Trail();
     this.health = 100; this.stamina = 100; this.warmth = 100; this.hunger = 100;
     this.headPos = new THREE.Vector3(); // where others look when they look at him
     this.ward = 0; this.wardT = 0; this.fury = 0; this.guards = 0; this.shakenT = 0; this.turnT = 0; this.breakT = 0; this.cd = { smash: 0, step: 0, cry: 0 }; this.fx = {}; this.stormDead = false; this.swingAge = 9; this.camSide = 1; this.lastMove = { x: 0, y: 0 }; this.lungeT = 0; this.execT = 0; this.exK = 0;
@@ -51,6 +53,7 @@ export class Player {
   }
 
   teleport(x, z, yaw = this.yaw) {
+    this.trail.stop(); this.cam.lookFree = 0;
     this.pos.set(x, this.game.world.groundAt(x, z), z);
     this.yaw = yaw; this.root.rotation.y = yaw; this.speed = 0;
     this.cam.yaw = yaw; this.cam.target.set(x, this.pos.y + 1, z);
@@ -340,6 +343,8 @@ export class Player {
     const mv = ctrl ? inp.move() : { x: 0, y: 0, mag: 0 };
     const fX = Math.sin(cam.yaw), fZ = Math.cos(cam.yaw), rX = -Math.cos(cam.yaw), rZ = Math.sin(cam.yaw);
     let dx = fX * mv.y + rX * mv.x, dz = fZ * mv.y + rZ * mv.x;
+    const guide = this.trail.steer(this, ctrl, mv.mag > 0, dt);
+    if (guide) { dx = guide.x; dz = guide.z; mv.mag = 1; }
     const dm = Math.hypot(dx, dz);
     if (dm > 1e-4) { dx /= dm; dz /= dm; }
 
@@ -444,7 +449,7 @@ export class Player {
     if (this.fx.slow > 0) top *= 0.5; else if (this.shakenT > 0) top *= 0.78;
     if (!this.riding && world.groundAt(this.pos.x, this.pos.z) < -0.2) top *= 0.62; // wading: the water and the mud hold his legs
     this.walking = ctrl && !this.sprinting && !this.crouch && !this.riding && !this.aiming && !this.blocking &&
-      (inp.held('walk') || (this.walkPace && !g.combat.active));
+      (!!guide || inp.held('walk') || (this.walkPace && !g.combat.active));
     if (this.walking) {
       // Plant the lead foot before turning around. Keep aiming, dodging and combat responsive.
       const turn = dm > 0 && !this.faceTarget ? Math.cos(angleDiff(this.yaw, Math.atan2(dx, dz))) : 1;
@@ -454,7 +459,7 @@ export class Player {
       const grade = (world.groundAt(this.pos.x + dx * 0.8, this.pos.z + dz * 0.8) - this.pos.y) / 0.8;
       top *= grade > 0.3 ? clamp(1 - (grade - 0.3) * 0.7, 0.45, 1) : grade < -0.25 ? 1.06 : 1;
     }
-    this.speed = damp(this.speed, mv.mag * top, mv.mag * top > this.speed ? 7.5 : 12, dt); // he gathers speed over a stride or two, and stops short
+    this.speed = damp(this.speed, mv.mag * top, mv.mag * top > this.speed ? (this.walking ? 5 : 7.5) : 12, dt);
     if (this.sprinting) { this.stamina -= (g.skills.has('y_road') ? 6 : 10) * dt; this.staminaDelay = 0.9; }
     this.staminaDelay -= dt;
     if (this.staminaDelay <= 0) this.stamina = Math.min(100, this.stamina + 17 * dt);
@@ -522,6 +527,12 @@ export class Player {
     if (ctrl || g.mode === 'play') {
       const lk = g.input.look(dt);
       cam.yaw -= lk.dx; cam.pitch = clamp(cam.pitch + lk.dy, -0.42, 1.25);
+      // Settle behind a guided walk. Looking around takes priority, without changing the route.
+      cam.lookFree = lk.dx || lk.dy ? 2 : Math.max(0, (cam.lookFree || 0) - dt);
+      if (this.trail.step && this.moving && !cam.lookFree && !this.lock) {
+        cam.yaw = dampAngle(cam.yaw, this.yaw, 2.6, dt);
+        cam.pitch = damp(cam.pitch, 0.23, 1.5, dt);
+      }
       if (this.lock) { // locked on: the camera keeps the man in the middle of the frame; a flick of the mouse changes to the next man that way
         const lx = this.lock.pos.x - this.pos.x, lz = this.lock.pos.z - this.pos.z, ld = Math.hypot(lx, lz);
         cam.yaw = dampAngle(cam.yaw, Math.atan2(lx, lz), 5.5, dt); cam.pitch = damp(cam.pitch, clamp(0.34 - ld * 0.012, 0.16, 0.34), 3, dt);
@@ -535,10 +546,11 @@ export class Player {
     cam.target.z = damp(cam.target.z, this.pos.z, 22, dt);
     cam.target.y = damp(cam.target.y, headY, 12, dt);
     const cp = Math.cos(cam.pitch), dirX = -Math.sin(cam.yaw) * cp, dirY = Math.sin(cam.pitch), dirZ = -Math.cos(cam.yaw) * cp;
-    const rX = -Math.cos(cam.yaw), rZ = Math.sin(cam.yaw), off = 0.55 * cam.aimK * this.camSide; // the bow can be aimed over either shoulder
+    cam.walkK = damp(cam.walkK || 0, this.walking && this.moving && !g.combat.active ? 1 : 0, 3.5, dt);
+    const rX = -Math.cos(cam.yaw), rZ = Math.sin(cam.yaw), off = (0.55 * cam.aimK + 0.28 * cam.walkK * (1 - cam.aimK)) * this.camSide;
     const tx = cam.target.x + rX * off, ty = cam.target.y + 0.1 * cam.aimK, tz = cam.target.z + rZ * off;
     this.execT -= dt; this.exK = damp(this.exK, this.execT > 0 ? 1 : 0, 9, dt); cam.yaw += this.exK * 0.9 * dt; // a finishing blow: the camera comes in and swings round
-    const want = lerp(lerp(cam.maxDist + (g.combat.active && !this.riding ? 1.2 : 0), 2.5, this.exK), 1.75, cam.aimK); // a fight is framed wider
+    const want = lerp(lerp(cam.maxDist + (g.combat.active && !this.riding ? 1.2 : -0.55 * cam.walkK), 2.5, this.exK), 1.75, cam.aimK);
     let d = want;
     for (let s = 0.5; s <= want; s += 0.3) {
       if (ty + dirY * s < 5.2 && g.world.pointInBox(tx + dirX * s, tz + dirZ * s, 0.3)) { d = Math.max(0.45, s - 0.45); break; }

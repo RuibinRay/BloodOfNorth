@@ -2,6 +2,7 @@
 import { tr } from '../i18n/i18n.js';
 export const DEFAULT_BINDINGS = {
   forward: ['KeyW'], back: ['KeyS'], left: ['KeyA'], right: ['KeyD'],
+  trail: ['KeyO'],
   sprint: ['ShiftLeft', 'ShiftRight', 'Pad10'],
   crouch: ['KeyC', 'ControlLeft', 'Pad11'],
   dodge: ['Space', 'Pad1'],
@@ -26,6 +27,7 @@ export const DEFAULT_BINDINGS = {
 };
 export const ACTION_LABELS = {
   pace: 'Toggle walking pace',
+  trail: 'Walk to objective (hold)',
   forward: 'Move forward', back: 'Move back', left: 'Move left', right: 'Move right',
   sprint: 'Sprint', crouch: 'Crouch / sneak', dodge: 'Dodge', interact: 'Interact',
   attack: 'Attack / loose arrow', block: 'Block / aim', sense: "Hunter's sense", raven: "Raven's Eye", harry: 'Send the black raven', whistle: 'Whistle for your horse', horn: 'Sound the horn (crew ashore / back aboard)',

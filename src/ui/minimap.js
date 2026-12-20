@@ -4,6 +4,7 @@
 // quest leads (on the rim, pointing, when it is farther than the map shows), his waypoint, his companions, anyone
 // fighting him, his horse and his boat. Settings: Minimap.
 import { HALF } from '../world/terrain.js';
+import { damp } from '../core/util.js';
 import { mainAt } from '../world/realm.js';
 import { SEA_VIEW, REALM_VIEW } from './chart.js';
 import { tr, canvasFont } from '../i18n/i18n.js';
@@ -32,6 +33,7 @@ export class Minimap {
     const g = this.g, on = g.settings.minimap !== false && (g.mode === 'play' || g.mode === 'activity') && g.started && !(g.ravens && g.ravens.eye);
     if (on !== this.on) { this.on = on; this.el.classList.toggle('on', on); document.getElementById('hud').classList.toggle('mm', on); }
     if (!on || (this.t += dt) < 1 / 30) return;
+    const elapsed = this.t;
     this.t = 0;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     if (dpr !== this.dpr) { this.dpr = dpr; this.cv.width = this.cv.height = Math.round(SIZE * dpr); }
@@ -44,13 +46,18 @@ export class Minimap {
     }
     // turned so that the way the camera looks is up
     const cam = g.camera, d = cam.getWorldDirection(this._d || (this._d = cam.position.clone())), turn = -Math.PI / 2 - Math.atan2(d.z, d.x);
-    const s = R / src.r; // pixels a metre
+    const trk = g.quests.tracked()[0], mk = trk && g.settings.objectiveMarkers ? g.story.markerFor(trk.step) : null;
+    // Close companions otherwise disappear under the player arrow. Ease out to the full chart on release.
+    const radius = mk && p.trail.step ? Math.min(src.r, Math.max(16, Math.hypot(mk.x - p.pos.x, mk.z - p.pos.z) * 1.35)) : src.r;
+    if (this.chart !== src.key) { this.chart = src.key; this.radius = src.r; }
+    this.radius = damp(this.radius, radius, 4, elapsed);
+    const s = R / this.radius; // pixels a metre
     x.save(); x.clearRect(0, 0, N, N);
     x.beginPath(); x.arc(R, R, R - 1, 0, 6.2832); x.clip();
     x.fillStyle = '#d8c9a0'; x.fillRect(0, 0, N, N);
     x.translate(R, R); x.rotate(turn);
     if (base) {
-      const V = src.V, k = base.width / V.w, span = src.r * 1.5; // a square a little larger than the circle, so its corners are never seen turning
+      const V = src.V, k = base.width / V.w, span = this.radius * 1.5; // a square a little larger than the circle, so its corners are never seen turning
       x.drawImage(base, (p.pos.x - span - V.x0) * k, (p.pos.z - span - V.z0) * k, span * 2 * k, span * 2 * k, -span * s, -span * s, span * 2 * s, span * 2 * s);
     }
     const at = (wx, wz) => [(wx - p.pos.x) * s, (wz - p.pos.z) * s];
@@ -60,7 +67,14 @@ export class Minimap {
     if (g.companions && g.companions.present) for (const n of g.companions.present()) dot(n.pos.x, n.pos.z, 3.5, '#6fae6a');
     if (g.combat) for (const e of g.combat.alive()) dot(e.pos.x, e.pos.z, 3.5, '#c0392b');
     const wp = g.state.waypoint; if (wp) { const [a, b] = at(wp.x, wp.z); const l = Math.hypot(a, b), m = Math.min(1, (R - 9) / Math.max(l, 1e-6)); x.save(); x.translate(a * m, b * m); x.rotate(-turn); x.fillStyle = '#b9d2e2'; x.strokeStyle = '#16242e'; x.lineWidth = 1.5 * dpr; x.beginPath(); x.moveTo(0, 0); x.lineTo(-5 * dpr, -11 * dpr); x.lineTo(5 * dpr, -11 * dpr); x.closePath(); x.fill(); x.stroke(); x.restore(); }
-    const trk = g.quests.tracked()[0], mk = trk ? g.story.markerFor(trk.step) : null;
+    if (mk && p.trail.path?.length) {
+      x.save(); x.lineJoin = 'round'; x.lineCap = 'round';
+      x.beginPath(); x.moveTo(0, 0);
+      for (const pt of p.trail.path) x.lineTo(...at(pt.x, pt.z));
+      x.lineWidth = 4 * dpr; x.strokeStyle = '#50301b'; x.stroke();
+      x.lineWidth = 2 * dpr; x.strokeStyle = '#ffe497'; x.stroke();
+      x.restore();
+    }
     if (mk) { // where the quest leads: on the map if it is near, else on the rim, the way to go
       const [a, b] = at(mk.x, mk.z), l = Math.hypot(a, b), far = l > R - 10, m = far ? (R - 10) / l : 1;
       x.save(); x.translate(a * m, b * m); x.rotate(Math.PI / 4 - turn * 0); x.fillStyle = '#e9c668'; x.strokeStyle = '#2a1c12'; x.lineWidth = 1.8 * dpr; const q = (far ? 4.5 : 5.5) * dpr; x.fillRect(-q, -q, q * 2, q * 2); x.strokeRect(-q, -q, q * 2, q * 2); x.restore();

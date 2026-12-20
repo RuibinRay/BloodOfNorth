@@ -6,6 +6,7 @@ On the title screen choose **Guided campaign → Begin the story**. Eirik starts
 | --- | --- |
 | W A S D | Move relative to the camera |
 | N | Switch between walking and jogging on foot |
+| O (hold) | Walk toward an eligible nearby objective or follow a guide |
 | Left Alt | Walk while held |
 | Shift | Sprint, then return to the previous pace |
 | E | Interact or advance a conversation |
@@ -14,6 +15,14 @@ On the title screen choose **Guided campaign → Begin the story**. Eirik starts
 | I | Inspect carried items |
 
 Walking reduces noise and slows sharp turns. Combat temporarily suspends the walking toggle. Crouching is quieter. Rebind controls in Settings.
+
+### Walking with a guide
+
+When **Hold O to walk** appears, hold the key to approach a person, activity or nearby destination. The minimap zooms toward the gold route and the camera gradually turns behind Eirik. Look around freely with the mouse. Ragnar slows down to walk with you on the way to the meadow. Followers such as Little Brokk adjust their pace as you move.
+
+Release **O** to stop, steer manually to take over, or hold **Shift** and move to sprint. At a conversation or activity, use **E** yourself. After the objective changes, press and hold **O** again for the new walk.
+
+The route search covers up to 80 metres and requires objective markers. It avoids buildings, trees, deep water and sharp drops. If the path is blocked, walk around the obstacle and try again. Combat, mounted travel, raven flight, the ice crossing and selected dangerous sequences stay manual.
 
 ## How chapters open
 
@@ -40,6 +49,7 @@ The campaign uses a browser-local checkpoint named `botn.save.campaign`. Open **
 
 ## What the tests establish
 
-- The campaign suite uses an isolated Chrome profile. It checks walking and sprinting, moves the player next to the opening speakers and chopping block, performs the conversations and timed strikes, verifies a saved item and resumes on another page. It also starts the last chapter at the gate and walks to the birch, interacts with Little Brokk and the raven, and waits through the finale.
+- The campaign suite uses an isolated Chrome profile. It checks walking and sprinting, walks to the opening speakers and chopping block, performs the conversations and timed strikes, verifies a saved item and resumes on another page. It takes manual control, then follows Ragnar to the meadow. It also starts the last chapter at the gate and walks to the birch, interacts with Little Brokk and the raven, and waits through the finale.
+- Run `node --test tools/check/trail.test.mjs` for obstacle avoidance, interaction distance and manual control checks.
 - A separate pass sends the expected events to the quest system and checks each step, count, checkpoint, summary button and ending. It replaces scene setup, cutscenes and actual page reloads during this pass. This checks ordering and state transitions. It cannot establish that every corresponding action works in the world.
 - The existing check suite opens each chapter, checks performance budgets and translations, and runs selected companion and shield-wall battles. A continuous player run remains the way to verify all routes, balance and story pacing.

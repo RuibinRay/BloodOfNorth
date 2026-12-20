@@ -1,5 +1,10 @@
 // ui in 中文 (简体). Keys are the English as the game writes it; see src/i18n/i18n.js.
 export default {
+  "Walk to objective (hold)": "走向目标（按住）",
+  "Hold {0} to walk": "按住 {0} 走向目标",
+  "Hold {0} to follow a nearby objective on foot. Release to stop.": "按住 {0} 步行前往附近的目标，松开即可停下。",
+  "Choose a nearby walking objective or move manually.": "请选择附近可步行到达的目标，或手动移动。",
+  "No clear path. Move past the obstacle and try again.": "道路受阻。绕过障碍后再试。",
   "Guided campaign": "引导战役",
   "Follow the story in order · {0} chapters": "按顺序体验故事 · 共 {0} 章",
   "Chapter {0} / {1}": "第 {0} / {1} 章",

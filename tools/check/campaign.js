@@ -14,6 +14,17 @@ const open = () => el('#menu-buttons button').click();
 const play = () => el('#follow-story').click();
 const saved = () => readSave('campaign').state;
 const key = (code, held) => g.input.simulate(code, held);
+async function walkToMarker(seconds = 65) {
+  const p = g.player, current = q.tracked()[0].step;
+  key('KeyO', true);
+  for (let i = 0; i < seconds * 5; i++) {
+    await d.run(0.2, 30);
+    if (!p.trail.step || q.tracked()[0]?.step !== current) break;
+  }
+  key('KeyO', false); await d.run(0.4);
+  assert(!p.trail.step && !p.moving, 'releasing the key should stop movement');
+  return g.interaction?.label || ('no prompt at ' + p.pos.x.toFixed(1) + ',' + p.pos.z.toFixed(1));
+}
 
 export async function opening() {
   open();
@@ -21,6 +32,7 @@ export async function opening() {
   await wait(500); await snap('campaign');
   play(); await d.run(6);
   assert(g.guided && q.at('q_morning', 'ylva'), 'campaign did not begin');
+  assert(el('#tracker img.contact') && el('#tracker .current'), 'missing guide portrait or current step');
   await d.tap('KeyN');
   key('KeyW', true); await d.run(0.75);
   assert(g.player.walking && g.player.speed > 1 && g.player.speed < 1.8, 'walk pace');
@@ -29,17 +41,19 @@ export async function opening() {
   key('ShiftLeft', false); await d.run(0.6);
   assert(g.player.walking && g.player.speed < 1.8, 'return to walk');
   key('KeyW', false); await d.tap('KeyN');
-  // Place the player by each speaker, then use the ordinary interact and conversation controls.
+  // Walk through the village without teleporting, then use ordinary interaction controls.
   const speak = async (npc) => {
-    await d.near(npc); await d.use(); await d.run(0.35); await d.talkThrough(); await d.run(0.6);
+    const label = await walkToMarker();
+    assert(g.npcs.get(npc).dist(g.player) < 2.5, npc + ' too far, ' + label);
+    await d.use(); await d.run(0.35); await d.talkThrough(); await d.run(0.6);
   };
   await speak('ylva');
   assert(saved().quests.q_morning.step === 1, 'mother dialogue did not save');
   await speak('ragnar');
   assert(q.at('q_wood', 'chop'), 'father dialogue did not unlock chapter 2');
-  const mk = g.story.markerFor(q.step('q_wood'));
-  await d.use(mk.x, mk.z + 1);
-  assert(g.mode === 'activity', 'woodcutting was not available');
+  const block = await walkToMarker();
+  await d.use();
+  assert(g.mode === 'activity', 'woodcutting was not available, ' + block);
   for (let f = 0; f < 1800 && g.activity; f++) {
     const a = g.activity, [lo, hi] = a.zone(), pos = 0.5 + 0.5 * Math.sin(a.t);
     key('KeyE', !a.swinging && pos > lo + 0.035 && pos < hi - 0.035);
@@ -61,7 +75,18 @@ export async function resume() {
   open(); play(); await d.run(0.6);
   assert(g.guided && q.at('q_hunt', 'follow') && g.inventory.count('firewood') === 10, 'failed to resume hunt');
   g.saveGame('slot1');
-  return 'restored inventory and current objective on a fresh page';
+  await wait(1600); // let the minimap's idle callback build the chart
+  key('KeyO', true); await d.run(1);
+  assert(g.player.trail.step, 'guided walk did not start');
+  assert(g.ui.minimap.radius < 25, 'nearby guide should zoom the map');
+  g.draw(); await wait(400); await snap('walking');
+  key('KeyA', true); await d.run(0.3);
+  assert(!g.player.trail.step, 'manual steering must override guided walking');
+  key('KeyA', false); key('KeyO', false); await d.run(0.5);
+  assert(g.ui.minimap.radius > 50, 'manual travel should restore map scale');
+  const label = await walkToMarker(145);
+  assert(q.at('q_hunt', 'target'), 'lost Ragnar on the meadow path, ' + label + ' gap ' + g.npcs.get('ragnar').dist(g.player));
+  return 'restored inventory, took manual control and followed Ragnar to the meadow';
 }
 
 export async function jump() {

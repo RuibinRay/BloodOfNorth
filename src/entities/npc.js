@@ -40,7 +40,7 @@ export class NPC {
   goTo(x, z, opts = {}) { return this.goPath([[x, z]], opts); }
   goPath(pts, opts = {}) { this.mode = 'goto'; this.path = pts.map((p) => ({ x: p[0], z: p[1] })); this.opts = opts; this.faceT = null; return this; }
   /** Walk a path but wait for the player to keep up. */
-  lead(pts, opts = {}) { this.goPath(pts, opts); this.mode = 'lead'; return this; }
+  lead(pts, opts = {}) { this.goPath(pts, opts); this.mode = 'lead'; this.waiting = false; return this; }
   follow(target, opts = {}) { this.mode = 'follow'; this.followT = target; this.opts = opts; this.faceT = null; return this; }
   /** Fight someone. opts: lethal (chance a blow kills a man without combat stats), dmg, onWin, wood; kit (a companion's way of fighting, data/companions.js) and scale. */
   fight(partner, opts = {}) { this.mode = 'fight'; this.partner = partner; this.opts = opts; this.fightT = 0.4 + Math.random() * (opts.kit ? 0.5 : 1.2); this.h.setLoop('guard'); return this; }
@@ -95,6 +95,11 @@ export class NPC {
       }
       if (tgt && !waiting) {
         wantSpeed = o.speed ?? (o.run ? this.runSpeed : this.walkSpeed);
+        // On a quiet outing keep a few strides ahead. Fleeing and combat keep their scripted pace.
+        if (this.mode === 'lead' && wantSpeed < 4 && !g.combat.active && (p.walking || p.trail.step)) {
+          const pace = clamp(1.65 + (4 - this.dist(p)) * 0.48, 0.4, wantSpeed);
+          wantSpeed = damp(this.speed, pace, 5, dt);
+        }
         const rem = this.step(tgt.x, tgt.z, wantSpeed, dt);
         if (rem < (this.path.length > 1 ? 0.9 : o.stop ?? 0.35)) {
           this.path.shift();
@@ -103,7 +108,12 @@ export class NPC {
       }
     } else if (this.mode === 'follow') {
       const t = this.followT, o = this.opts, d = this.dist(t), keep = o.dist ?? 2.6;
-      if (d > keep + 0.6) { wantSpeed = d > keep + 5 ? this.runSpeed + 1.4 : d > keep + 2 ? this.runSpeed : this.walkSpeed; this.step(t.pos.x, t.pos.z, wantSpeed, dt); }
+      if (t === p && p.walking && !g.combat.active && d > keep + 0.1) {
+        const pace = clamp((p.moving ? p.speed : 0) + (d - keep - 0.45) * 1.5, 0.25, this.runSpeed + 1.4);
+        wantSpeed = damp(this.speed, pace, 6, dt);
+        this.step(t.pos.x, t.pos.z, wantSpeed, dt);
+      }
+      else if (d > keep + 0.6) { wantSpeed = d > keep + 5 ? this.runSpeed + 1.4 : d > keep + 2 ? this.runSpeed : this.walkSpeed; this.step(t.pos.x, t.pos.z, wantSpeed, dt); }
       else this.yaw = dampAngle(this.yaw, Math.atan2(t.pos.x - this.pos.x, t.pos.z - this.pos.z), 4, dt);
       if (o.matchCrouch) this.crouch = t.crouch;
     } else if (this.mode === 'fight') {

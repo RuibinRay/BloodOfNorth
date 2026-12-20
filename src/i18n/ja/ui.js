@@ -1,5 +1,10 @@
 // ui in 日本語. Keys are the English as the game writes it; see src/i18n/i18n.js.
 export default {
+  "Walk to objective (hold)": "目標まで歩く（長押し）",
+  "Hold {0} to walk": "{0}長押しで目標へ",
+  "Hold {0} to follow a nearby objective on foot. Release to stop.": "{0}を長押しすると近くの目標へ歩き、離すと止まります。",
+  "Choose a nearby walking objective or move manually.": "近くの目標を選ぶか、自分で移動してください。",
+  "No clear path. Move past the obstacle and try again.": "道が塞がれています。障害物を避けてからもう一度お試しください。",
   "Guided campaign": "ガイド付き物語",
   "Follow the story in order · {0} chapters": "順番に物語をたどる · 全{0}章",
   "Chapter {0} / {1}": "第{0}章 / 全{1}章",

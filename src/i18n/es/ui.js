@@ -1,5 +1,10 @@
 // ui in Español. Keys are the English as the game writes it; see src/i18n/i18n.js.
 export default {
+  "Walk to objective (hold)": "Caminar al objetivo (mantener)",
+  "Hold {0} to walk": "Mantén {0} para caminar",
+  "Hold {0} to follow a nearby objective on foot. Release to stop.": "Mantén {0} para ir a pie a un objetivo cercano. Suelta para detenerte.",
+  "Choose a nearby walking objective or move manually.": "Elige un objetivo cercano o muévete manualmente.",
+  "No clear path. Move past the obstacle and try again.": "Camino bloqueado. Rodea el obstáculo y vuelve a intentarlo.",
   "Guided campaign": "Campaña guiada",
   "Follow the story in order · {0} chapters": "Sigue la historia en orden · {0} capítulos",
   "Chapter {0} / {1}": "Capítulo {0} / {1}",

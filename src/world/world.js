@@ -45,9 +45,9 @@ export class World {
     if (a) { const i = a.indexOf(c); if (i >= 0) a.splice(i, 1); }
   }
   /** Push a circle of radius r at pos (Vector3, XZ used) out of all static colliders. */
-  resolve(pos, r) {
+  resolve(pos, r, boxes = this.boxes) {
     for (let iter = 0; iter < 2; iter++) {
-      for (const b of this.boxes) {
+      for (const b of boxes) {
         const dx = pos.x - b.x, dz = pos.z - b.z;
         if (Math.abs(dx) > b.hw + b.hd + r + 1 || Math.abs(dz) > b.hw + b.hd + r + 1) continue;
         let lx = dx * b.c - dz * b.s, lz = dx * b.s + dz * b.c;
