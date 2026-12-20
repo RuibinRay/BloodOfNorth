@@ -194,6 +194,8 @@ export async function winter() {
   g.startAt('q_white'); g.guided = true; await d.run(20);
   assert(q.at('q_white', 'boughs'), 'winter opening');
   await gather(1);
+  assert(el('#toasts').getBoundingClientRect().bottom < el('#bar-health').getBoundingClientRect().top,
+    'pickup notifications cover the survival meters');
   g.draw();
   const { prints, batch } = g.contacts, count = prints.length;
   assert(count >= 3 && count <= 36 && batch.count >= 2 * count, 'footprints missing or unbounded');
