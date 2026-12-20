@@ -1,9 +1,9 @@
 // HUD, dialogue box, menus and panels (DOM overlay on top of the WebGL canvas).
 import * as THREE from 'three';
 import { codeLabel, ACTION_LABELS, DEFAULT_BINDINGS, toggleFullscreen, isFullscreen } from '../core/input.js';
-import { listSaves, saveSettings, deleteSave, latestSave, DEFAULT_SETTINGS } from '../core/save.js';
+import { listSaves, readSave, saveSettings, deleteSave, latestSave, DEFAULT_SETTINGS } from '../core/save.js';
 import { ITEMS, QUESTS } from '../data/act1.js';
-import { ACTS } from '../data/chapters.js';
+import { ACTS, ORDER } from '../data/chapters.js';
 import { COMPANIONS, available, absent } from '../data/companions.js';
 import { portraitFor, portraitOf, itemArt, actArt, actArtAt, titleArt, parchment, compass, chapterArt } from './art.js';
 import { SECRETS } from '../data/act1_ch3.js';
@@ -232,10 +232,10 @@ export class UI {
 
   refreshTracker() {
     const list = this.g.quests.tracked();
-    this.e.tracker.innerHTML = list.map(({ def, q, step }) => {
+    this.e.tracker.innerHTML = list.map(({ id, def, q, step }) => {
       const n = step.count > 1 ? ` <em>${Math.min(q.count, step.count)} / ${step.count}</em>` : ''; // the numbers need no words
-      const id = Object.keys(QUESTS).find((k) => QUESTS[k] === def);
-      return `<div class="q ${def.kind}"><b>${icon(questIcon(id, def.kind))}${esc(T(def.title))}</b><span>${esc(this.g.fmt(step.text))}${n}</span></div>`;
+      const progress = this.g.guided && ORDER.includes(id) ? `<small>${esc(tr('Chapter {0} / {1}', ORDER.indexOf(id) + 1, ORDER.length))} · ${esc(tr('Step {0} / {1}', q.step + 1, def.steps.length))} · ${esc(this.g.input.label('journal'))}</small>` : '';
+      return `<div class="q ${def.kind}">${progress}<b>${icon(questIcon(id, def.kind))}${esc(T(def.title))}</b><span>${esc(this.g.fmt(step.text))}${n}</span></div>`;
     }).join('');
   }
 
@@ -349,6 +349,14 @@ export class UI {
       }
     }
     this.e.marker.classList.toggle('on', shown);
+    // Keep a bearing when the diamond is behind Eirik or off screen. This is a compass, not a route through walls.
+    if (g.guided) {
+      const dist = mk && Math.hypot(mk.x - p.pos.x, mk.z - p.pos.z);
+      const bearing = mk && p.cam.yaw - Math.atan2(mk.x - p.pos.x, mk.z - p.pos.z);
+      const arrow = '↑↗→↘↓↙←↖'[Math.round(bearing * 4 / Math.PI) & 7];
+      const label = !shown && dist > 3.5 && g.mode === 'play' ? `${arrow}  ${Math.round(dist)} m` : '';
+      if (this.e.tracker.dataset.bearing !== label) this.e.tracker.dataset.bearing = label;
+    }
 
     // interaction prompt
     const it = g.mode === 'play' && !p.frozen ? g.interaction : null;
@@ -364,6 +372,7 @@ export class UI {
     if (g.combat.active && g.ravens.mode === 'follow') parts.push(`<kbd>${esc(g.input.label('harry'))}</kbd> ${esc(T(g.ravens.names()[1]))}${g.combat.harryCd > 0 ? ' ' + Math.ceil(g.combat.harryCd) + 's' : ''}`);
     if (inv.has('bow')) { const bw = esc(tr('Bow')); parts.push(`<kbd>${esc(g.input.label('weapon2'))}</kbd> ${p.equipped === 'bow' ? `<b>${bw}</b>` : bw} · ${esc(tr('{0} arrows', inv.count('arrow')))}`); }
     if (p.crouch) parts.push(`<b>${esc(tr('Crouched'))}</b>`);
+    else if (p.walkPace && p.walking) parts.push(`<kbd>${esc(g.input.label('pace'))}</kbd> ${esc(tr('Walking'))}`);
     const eq = parts.join(' &nbsp; ');
     if (eq !== this._eq) { this._eq = eq; this.e.equip.innerHTML = eq; }
   }
@@ -381,9 +390,10 @@ export class UI {
     }
   }
   showMain() {
-    const g = this.g, last = latestSave();
+    const g = this.g, last = latestSave(), run = readSave('campaign');
     this.e.menu.classList.add('on'); this.e.hud.classList.add('hidden');
     this.buttons($('#menu-buttons'), [
+      { label: 'Guided campaign', sub: run ? `${T(run.meta.quest)} · ${fmtTime(run.meta.playtime)}` : tr('Follow the story in order · {0} chapters', ORDER.length), act: () => this.openPanel('campaign', ['campaign', 'acts', 'saves', 'settings']) },
       { label: 'Continue', sub: last ? `${T(last.save.meta.quest)} · ${fmtTime(last.save.meta.playtime)}` : tr('No saved game yet'), disabled: !last, act: () => g.loadGame(last.slot) },
       { label: 'New Game', act: () => g.startNewGame() },
       { label: 'Start at an Act', sub: tr('All seven acts and the epilogue, or any chapter of them'), act: () => this.openPanel('acts', ['acts', 'saves', 'settings', 'status', 'playtest']) },
@@ -421,7 +431,7 @@ export class UI {
     this.e.pause.classList.add('on');
     this.buttons($('#pause-buttons'), [
       { label: 'Resume', act: () => g.resume() },
-      { label: 'Journal', act: () => this.openPanel('journal', all) },
+      { label: 'Journal', act: () => { this.sel.quest = null; this.openPanel(g.guided ? 'campaign' : 'journal', all); } },
       { label: 'Inventory', act: () => this.openPanel('inventory', all) },
       { label: 'Map', act: () => this.openPanel('map', all) },
       { label: 'Saga', act: () => this.openPanel('saga', all) },
@@ -439,6 +449,8 @@ export class UI {
 
   openPanel(tab, tabs = ['journal', 'inventory', 'map', 'saga', 'skills', 'looks', 'settings', 'saves', 'status']) {
     const names = { journal: 'Journal', inventory: 'Inventory', map: 'Map', saga: 'Saga', skills: 'Skills', companions: 'Companions', looks: 'Appearance', settings: 'Settings', saves: 'Saves', status: 'Build Status', playtest: 'Playtest', acts: 'Acts' };
+    if (this.g.guided && !tabs.includes('campaign')) tabs = ['campaign', ...tabs];
+    names.campaign = 'Guided campaign';
     this.tabs = tabs; this.tab = tab;
     this.e.panel.classList.add('on'); this.e.pause.classList.remove('on');
     this.e.tabs.innerHTML = '';
@@ -456,6 +468,61 @@ export class UI {
     if (this.locked) return;
     this.e.panel.classList.remove('on'); this.g.input.captureNext = null;
     this.g.panelClosed();
+  }
+
+  render_campaign(body) {
+    const g = this.g, save = g.started ? null : readSave('campaign');
+    const state = g.started ? g.state : save?.state;
+    const quests = state?.quests || {}, done = (id) => quests[id]?.status === 'done';
+    const count = ORDER.filter(done).length, current = ORDER.find((id) => !done(id)) || ORDER.at(-1);
+    const E = (s, ...args) => esc(tr(s, ...args));
+    // A saved raven name belongs to this run even while the title screen still has a fresh game state.
+    const fmt = (s) => this.keys(g.fmt(s, state));
+    body.innerHTML = `<div class="journey"><aside>
+      <div class="journey-count">${E('Chapters completed · {0} / {1}', count, ORDER.length)}
+        <progress value="${count}" max="${ORDER.length}"></progress></div>
+      <div class="roads">${ACTS.map((a) => `<section><strong>${E(a.title)}</strong>
+        <div class="chapter-marks" aria-label="${E('Chapters completed · {0} / {1}', a.quests.filter(done).length, a.quests.length)}">
+          ${a.quests.map((id) => `<i class="${done(id) ? 'earned' : id === current ? 'now' : ''}"></i>`).join('')}
+        </div>
+        ${a.quests.filter((id) => done(id) || id === current).map((id) =>
+          `<button data-chapter="${id}"><i>${done(id) ? '◆' : '◇'}</i>${E(QUESTS[id].title)}</button>`).join('')}
+      </section>`).join('')}</div></aside><article></article></div>`;
+    const show = (id) => {
+      const q = quests[id], def = QUESTS[id], index = ORDER.indexOf(id);
+      const step = done(id) ? def.steps.length : q?.step || 0;
+      const art = chapterArt(id), next = ORDER[index + 1];
+      const npc = def.steps[step]?.marker?.npc, face = npc && portraitOf(npc);
+      const hint = g.started && id === current && this.storyHint;
+      const article = body.querySelector('article');
+      article.innerHTML = `<header style="background-image:linear-gradient(transparent 10%,rgba(12,9,6,.92)),url('${art}')">
+        <small>${E('Chapter {0} / {1}', index + 1, ORDER.length)} · ${done(id) ? E('complete') : E('Step {0} / {1}', step + 1, def.steps.length)}</small>
+        <h3>${E(def.title)}</h3></header>
+        <div class="journal-page">
+        <button class="btn" id="follow-story">${id !== current ? E('Back to current chapter') : g.started ? E('Resume') : save ? E('Continue') : E('Begin the story')}</button>
+        <p>${fmt(def.desc)}</p>
+        <h4>${E('Objectives')}</h4>
+        ${face ? `<img class="guide-face" src="${face}" alt="">` : ''}
+        <ul class="steps">${def.steps.slice(0, step + 1).map((s, i) => `<li class="${i < step ? 'done' : 'cur'}">${fmt(s.text)}${i === step && s.count > 1 ? ` (${q?.count || 0} / ${s.count})` : ''}</li>`).join('')}</ul>
+        ${hint ? `<p class="guide-hint">${fmt(hint)}</p>` : ''}
+        ${q?.finds?.length ? `<h4>${E('Found in this chapter')}</h4><div class="finds">${q.finds.map((item) => {
+          const pic = itemArt(item, state && { state });
+          return `<span>${pic ? `<img src="${pic}" alt="">` : ''}${E(ITEMS[item]?.name || item)}</span>`;
+        }).join('')}</div>` : ''}
+        ${done(id) ? `<h4>${next ? E('Next') + ' · ' + E(QUESTS[next].title) : E('The End')}</h4>` : ''}
+        ${done(id) ? '' : `<p class="muted">${E('Walk or jog with {0}. Hold {1} to sprint. Use {2} to interact.', g.input.label('pace'), g.input.label('sprint'), g.input.label('interact'))}</p>`}
+        ${g.started ? '' : `<p class="muted">${E('This campaign saves separately. Chapter jumps and manual copies use the regular autosave.')}</p>`}</div>`;
+      article.scrollTop = 0;
+      body.querySelectorAll('[data-chapter]').forEach((b) => b.setAttribute('aria-current', String(b.dataset.chapter === id)));
+      body.querySelector('#follow-story').onclick = () => {
+        if (id !== current) { show(current); focusCurrent(); }
+        else if (g.started) { g.panelFrom = null; g.resume(); }
+        else g.startCampaign();
+      };
+    };
+    const focusCurrent = () => body.querySelector('[aria-current="true"]').scrollIntoView({ block: 'nearest' });
+    body.querySelectorAll('[data-chapter]').forEach((b) => { b.onclick = () => show(b.dataset.chapter); });
+    show(current); focusCurrent();
   }
 
   render_journal(body) {
@@ -748,14 +815,19 @@ export class UI {
 
   render_saves(body) {
     const g = this.g, inGame = g.started && g.state.stage !== 'complete', E = (t, ...a) => esc(tr(t, ...a));
-    const names = { auto: 'Autosave', slot1: 'Slot I', slot2: 'Slot II', slot3: 'Slot III' };
+    const names = { campaign: 'Guided campaign', auto: 'Autosave', slot1: 'Slot I', slot2: 'Slot II', slot3: 'Slot III' };
     const when = localeDate;
     body.innerHTML = `<h3>${E('Saves')}</h3><p class="muted">${E('The game autosaves at every new objective. Manual saves record your position during the day; at night they resume from the last checkpoint.')}</p>` +
       listSaves().map(({ slot, save }) => `<div class="slot"><div class="info"><b>${E(names[slot])}</b><span>${save ? `${esc(T(save.meta.quest))} — ${esc(this.g.fmt(save.meta.step))} · ${E('{0} played', fmtTime(save.meta.playtime))} · ${esc(when(save.at))}` : E('Empty')}</span></div>
-        ${slot !== 'auto' ? `<button class="btn" data-save="${slot}" ${inGame ? '' : 'disabled'}>${E('Save')}</button>` : ''}<button class="btn" data-load="${slot}" ${save ? '' : 'disabled'}>${E('Load')}</button><button class="btn danger" data-del="${slot}" ${save ? '' : 'disabled'}>${E('Delete')}</button></div>`).join('');
-    body.querySelectorAll('[data-save]').forEach((b) => (b.onclick = () => { g.saveGame(b.dataset.save); this.toast('Game saved'); this.openPanel('saves', this.tabs); }));
+        ${slot.startsWith('slot') ? `<button class="btn" data-save="${slot}" ${inGame ? '' : 'disabled'}>${E('Save')}</button>` : ''}<button class="btn" data-load="${slot}" ${save ? '' : 'disabled'}>${E('Load')}</button><button class="btn danger" data-del="${slot}" ${save && !(slot === 'campaign' && g.guided) ? '' : 'disabled'}>${E('Delete')}</button></div>`).join('');
+    body.querySelectorAll('[data-save]').forEach((b) => (b.onclick = () => { if (g.saveGame(b.dataset.save)) this.toast('Game saved'); this.openPanel('saves', this.tabs); }));
     body.querySelectorAll('[data-load]').forEach((b) => (b.onclick = () => g.loadGame(b.dataset.load)));
-    body.querySelectorAll('[data-del]').forEach((b) => (b.onclick = () => { deleteSave(b.dataset.del); this.openPanel('saves', this.tabs); }));
+    body.querySelectorAll('[data-del]').forEach((b) => (b.onclick = () => {
+      if (b.dataset.del === 'campaign' && !confirm(tr('Delete all guided campaign progress?'))) return;
+      deleteSave(b.dataset.del);
+      if (!g.started) this.showMain();
+      this.openPanel('saves', this.tabs);
+    }));
   }
   /** The playtest record (src/ui/playtest.js): where people struggled, their notes, and the file to send back. */
   render_playtest(body) {

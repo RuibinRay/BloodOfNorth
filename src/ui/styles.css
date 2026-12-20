@@ -430,3 +430,43 @@ details.chapters li img.thumb { width: 64px; height: 36px; object-fit: cover; ve
 #hud.mm #party { bottom: 210px; }
 #hud.mm #law.on ~ #party { bottom: 274px; }
 @media (max-width: 700px) { #minimap { width: 128px; height: 128px; } #hud.mm #law, #hud.mm #party { bottom: 166px; } #hud.mm #law.on ~ #party { bottom: 230px; } }
+
+/* The illustrated campaign journal */
+#tracker .q small { display: block; color: var(--parch); font-size: 12px; letter-spacing: .06em; margin-bottom: 5px; }
+#tracker[data-bearing]:not([data-bearing=""])::after { content: attr(data-bearing); float: right; margin-top: -8px; padding: 3px 9px; color: var(--gold-hi); background: rgba(12,10,8,.7); }
+#menu-buttons button:first-child { border-left: 3px solid var(--gold); color: var(--gold-hi); }
+#panel-body:has(.journey) { padding: 0; }
+.journey { display: grid; grid-template-columns: 32% 1fr; height: 100%; }
+.journey aside { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid #796345; background: #57301812; }
+.journey-count { padding: 18px 22px; background: #352617; color: var(--parch); letter-spacing: .04em; }
+.journey progress { width: 100%; height: 6px; display: block; margin-top: 9px; accent-color: var(--gold); }
+.journey .roads, .journey article { overflow-y: auto; scrollbar-width: thin; scrollbar-color: #725a3f transparent; }
+.journey section strong { display: block; padding: 15px 18px 9px; color: var(--blood); font-variant: small-caps; letter-spacing: .04em; font-size: 17px; }
+.journey section button { display: flex; align-items: baseline; width: 100%; padding: 9px 17px; gap: 10px; border: none; background: transparent; text-align: left; font: inherit; color: var(--ink); cursor: pointer; }
+.journey section i { color: var(--blood); font-style: normal; font-size: 14px; }
+.journey section { padding-bottom: 10px; border-bottom: 1px solid #57301836; }
+.chapter-marks { display: flex; gap: 4px; padding: 0 18px 7px; }
+.chapter-marks i { height: 5px; flex: 1; background: #57301838; }
+.chapter-marks .earned { background: var(--blood); }
+.chapter-marks .now { background: #b17b2e; }
+.journey .guide-face { float: right; border-radius: 50%; width: 64px; height: 64px; margin: -25px 4px 10px 10px; }
+.guide-hint { border-left: 2px solid var(--blood); padding: 6px 12px; background: #57301810; }
+.journey section button:enabled:hover { background: #4c2b151c; }
+.journey section button[aria-current=true], .journey section button[aria-current=true]:hover { background: var(--blood); color: var(--parch); }
+.journey section button[aria-current=true] i { color: var(--gold-hi); }
+.journey article header { flex-direction: column; justify-content: end; background-size: cover; background-position: center 28%; height: clamp(150px, 31vh, 260px); padding: 16px 28px; color: #fff4da; text-shadow: 0 1px 4px #000; }
+.journey header small { color: var(--gold-hi); text-transform: uppercase; letter-spacing: .12em; }
+#panel-body .journey h3 { font-size: clamp(23px, 3vw, 34px); margin-top: 4px; }
+.journal-page { padding: 14px 28px 24px; }
+.journal-page .btn { float: right; margin: 0 0 12px 15px; background: var(--blood); }
+.journal-page h4, .journal-page p.muted { clear: both; }
+.journal-page ul.steps { margin-bottom: 20px; }
+.journal-page .finds { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
+.journal-page .finds span { display: flex; align-items: center; gap: 6px; }
+.journal-page img { width: 42px; height: 42px; object-fit: cover; border: 1px solid #786440; }
+@media (max-width: 680px) {
+  .journey { grid-template-columns: 1fr; grid-template-rows: 30% 1fr; }
+  .journey-count { padding: 6px 16px; }
+  .journey section strong, .journey section button { padding: 5px 12px; }
+  .journal-page { padding: 12px; }
+}

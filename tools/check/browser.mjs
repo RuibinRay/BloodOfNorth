@@ -48,7 +48,10 @@ export class Browser {
       await this.send('Runtime.addBinding', { name: '__snap' }, sessionId); // window.__snap(name): a picture of the whole page, menus and all
       const ev = (e) => this.send('Runtime.evaluate', { expression: e, awaitPromise: true, returnByValue: true }, sessionId);
       for (let i = 0; i < 200; i++) { const r = await ev(`document.readyState === 'complete' && location.href.startsWith(${JSON.stringify(base)})`); if (r.result.value) break; await new Promise((r2) => setTimeout(r2, 100)); }
-      const r = await Promise.race([ev(expression), new Promise((_, rej) => setTimeout(() => rej(new Error('timed out after ' + timeout / 1000 + ' s')), timeout))]);
+      // A completed visit should not keep the command alive until its timeout.
+      let timer;
+      const deadline = new Promise((_, rej) => { timer = setTimeout(() => rej(new Error('timed out after ' + timeout / 1000 + ' s')), timeout); });
+      const r = await Promise.race([ev(expression), deadline]).finally(() => clearTimeout(timer));
       if (r.exceptionDetails) throw new Error((r.exceptionDetails.exception && r.exceptionDetails.exception.description || r.exceptionDetails.text).split('\n')[0]);
       return { value: r.result.value, thrown };
     } catch (e) { e.thrown = thrown; throw e; } finally { this.thrown.delete(sessionId); await this.send('Target.closeTarget', { targetId }).catch(() => {}); }

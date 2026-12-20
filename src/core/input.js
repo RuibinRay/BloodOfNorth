@@ -14,7 +14,7 @@ export const DEFAULT_BINDINGS = {
   whistle: ['KeyH'],
   horn: ['KeyG'],
   throw: ['KeyF'],
-  ward: ['KeyZ'], lock: ['Mouse1', 'KeyL'], walk: ['AltLeft'],
+  ward: ['KeyZ'], lock: ['Mouse1', 'KeyL'], walk: ['AltLeft'], pace: ['KeyN'],
   art1: ['Digit4'], art2: ['Digit5'], art3: ['Digit6'], art4: ['Digit7'],
   shoulder: ['KeyT'],
   call1: ['KeyY'], call2: ['KeyU'], order: ['KeyB'],
@@ -25,6 +25,7 @@ export const DEFAULT_BINDINGS = {
   camLeft: ['ArrowLeft'], camRight: ['ArrowRight'], camUp: ['ArrowUp'], camDown: ['ArrowDown'],
 };
 export const ACTION_LABELS = {
+  pace: 'Toggle walking pace',
   forward: 'Move forward', back: 'Move back', left: 'Move left', right: 'Move right',
   sprint: 'Sprint', crouch: 'Crouch / sneak', dodge: 'Dodge', interact: 'Interact',
   attack: 'Attack / loose arrow', block: 'Block / aim', sense: "Hunter's sense", raven: "Raven's Eye", harry: 'Send the black raven', whistle: 'Whistle for your horse', horn: 'Sound the horn (crew ashore / back aboard)',

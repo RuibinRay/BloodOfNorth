@@ -45,7 +45,7 @@ export class Player {
     this.backAxe = null;
     this.h.onStep = () => {
       const snow = shared.uSnow.value > 0.35;
-      game.audio.play('step', { snow, vol: this.crouch ? 0.25 : this.sprinting ? 1.2 : 0.8 });
+      game.audio.play('step', { snow, vol: this.crouch ? 0.25 : this.sprinting ? 1.2 : this.walking ? 0.5 : 0.8 });
       if (snow && !this.crouch) game.fx.burst('snowpuff', this.pos.x, this.pos.y + 0.05, this.pos.z, 2);
     };
   }
@@ -344,6 +344,7 @@ export class Player {
     if (dm > 1e-4) { dx /= dm; dz /= dm; }
 
     if (ctrl) {
+      if (inp.hit('pace') && !this.riding) this.walkPace = !this.walkPace;
       if (inp.hit('crouch')) this.crouch = !this.crouch;
       if (inp.hit('weapon1')) { // draw the last one used; again steps to the next he carries; after the last, put away
         const own = this.meleeOwned(), i = own.indexOf(this.equipped), next = i < 0 ? this.melee() : own[i + 1] || 'none';
@@ -442,7 +443,13 @@ export class Player {
     top *= this.speedMul ?? 1;
     if (this.fx.slow > 0) top *= 0.5; else if (this.shakenT > 0) top *= 0.78;
     if (!this.riding && world.groundAt(this.pos.x, this.pos.z) < -0.2) top *= 0.62; // wading: the water and the mud hold his legs
-    if (ctrl && inp.held('walk') && !this.sprinting && !this.crouch) top = Math.min(top, 1.7); // a walk, when there is no hurry
+    this.walking = ctrl && !this.sprinting && !this.crouch && !this.riding && !this.aiming && !this.blocking &&
+      (inp.held('walk') || (this.walkPace && !g.combat.active));
+    if (this.walking) {
+      // Plant the lead foot before turning around. Keep aiming, dodging and combat responsive.
+      const turn = dm > 0 && !this.faceTarget ? Math.cos(angleDiff(this.yaw, Math.atan2(dx, dz))) : 1;
+      top = Math.min(top, 1.65) * (0.62 + 0.38 * turn);
+    }
     if (!this.riding && dm > 1e-4 && this.dodgeT <= 0) { // the ground itself: a steep climb slows him, a slope down helps a little
       const grade = (world.groundAt(this.pos.x + dx * 0.8, this.pos.z + dz * 0.8) - this.pos.y) / 0.8;
       top *= grade > 0.3 ? clamp(1 - (grade - 0.3) * 0.7, 0.45, 1) : grade < -0.25 ? 1.06 : 1;
@@ -496,14 +503,16 @@ export class Player {
     if (look) { _look.set(look.pos.x, look.pos.y + look.h.headHeight(), look.pos.z); h.lookAt(_look); } else h.lookAt(null);
     h.baseMood = this.health < 35 && this.mortal ? 'pain' : this.stamina < 16 ? 'tired' : g.combat.active ? 'anger' : 'neutral';
     h.breath = this.stamina < 30 ? 2.8 : this.sprinting || g.combat.active ? 1.8 : 1;
-    h.setLocomotion(this.moving ? this.speed : 0, this.crouch);
+    // Drive strides from ground actually covered so pushing into a wall doesn't play running steps.
+    const travelled = Math.hypot(this.pos.x - px, this.pos.z - pz) / Math.max(dt, 1e-5);
+    h.setLocomotion(this.moving ? Math.min(this.speed, travelled) : 0, this.crouch);
     h.update(dt);
     const act = h.action; // the stroke his blade leaves in the air: brighter for a heavy blow, blue-white when the storm is in it
     if (act && SWINGS.test(act.name)) {
       const f = act.t / act.dur, side = act.name === 'twinL' ? 'L' : 'R';
       if (f > 0.27 && f < 0.66 && h.blade(side, _v, _d)) { const tr = g.fx.trailFor(this), st = this.breakT > 0 || act.storm || act.turning; if (tr) tr.add(_v, _d, st ? 0.5 : 0.95, st ? 0.78 : 0.95, 1, st ? 0.95 : act.heavy ? 0.8 : 0.5); }
     }
-    this.noise = !this.moving ? 0 : this.crouch ? 1.2 : this.sprinting ? 10 : 5;
+    this.noise = !this.moving ? 0 : this.crouch ? 1.2 : this.sprinting ? 10 : this.walking ? 2.8 : 5;
     this.updateCamera(dt, ctrl);
   }
 

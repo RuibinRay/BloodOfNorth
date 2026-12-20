@@ -143,10 +143,10 @@ class Game {
     if (typeof fx.do === 'function') fx.do(); // runtime-built dialogue (open world)
   }
   /** Fill story tokens: {w} white raven, {b} black raven, {n} the name the family uses. */
-  fmt(text) {
+  fmt(text, state = this.state) {
     if (text == null) return '';
-    const [w, b] = this.ravens ? this.ravens.names() : ['Mjöll', 'Sót'], t = I18N.tr;
-    return I18N.translated(t(String(text)).replace(/\{w\}/g, t(w)).replace(/\{b\}/g, t(b)).replace(/\{n\}/g, t(this.state.alias || 'Eirik')));
+    const [w, b] = state.ravenNames || ['Mjöll', 'Sót'], t = I18N.tr;
+    return I18N.translated(t(String(text)).replace(/\{w\}/g, t(w)).replace(/\{b\}/g, t(b)).replace(/\{n\}/g, t(state.alias || 'Eirik')));
   }
   /** Switch the language (Settings, main menu). Only the setting changes: a saved game is the same in any language. */
   async setLanguage(id) {
@@ -222,9 +222,19 @@ class Game {
   tryInteract() { if (this.interaction && this.mode === 'play') { const it = this.interaction; this.interaction = null; it.use(); } }
 
   // ---- game flow -------------------------------------------------------------------------
+  // A guided run owns a checkpoint separate from free starts, chapter jumps and manual slots.
+  // Loading a manual copy forks it into ordinary play, leaving this run intact.
+  get checkpoint() { return this.guided ? 'campaign' : 'auto'; }
+  startCampaign() {
+    if (this.started) return;
+    if (readSave('campaign')) return this.loadGame('campaign');
+    this.guided = true;
+    this.startNewGame();
+  }
   startNewGame() {
     if (this.started) { try { sessionStorage.setItem('botn.boot', 'new'); } catch { /* ignore */ } location.reload(); return; }
     this.started = true; this.state = freshState();
+    this.ui.e.panel.classList.remove('on');
     this.ui.hideMain(); this.setMode('play'); this.input.lock();
     this.story.newGame();
   }
@@ -232,6 +242,7 @@ class Game {
     const save = readSave(slot);
     if (!save) { this.ui.toast('That save could not be read'); if (!this.started) { this.ui.showMain(); } return; }
     if (this.started) { try { sessionStorage.setItem('botn.boot', 'load:' + slot); } catch { /* ignore */ } location.reload(); return; }
+    this.guided = slot === 'campaign';
     this.started = true; this.state = Object.assign(freshState(), structuredClone(save.state));
     this.ui.hideMain(); this.ui.e.panel.classList.remove('on');
     this.setMode('play'); this.input.lock();
@@ -285,10 +296,13 @@ class Game {
     if (this.activity && this.activity.back) st.player = { x: this.activity.back[0], z: this.activity.back[1], yaw: this.activity.back[2] || 0 }; // never save a man in the water: he is on the rock he dived from
     if (this.story.onSave) this.story.onSave();
     st.vitals = { health: p.health, warmth: p.warmth, hunger: p.hunger };
-    return writeSave(slot, st, { quest: tr ? tr.def.title : this.quests.isDone('q_price') ? 'Act Three complete' : this.quests.isDone('q_oath') ? 'Act Two complete' : this.quests.isDone('q_wings') ? 'Act One complete' : this.quests.isDone('q_ice') ? 'Chapter Two complete' : 'Chapter One complete', step: tr ? tr.step.text : 'Between chapters', playtime: st.playtime });
+    const last = ORDER.findLast((id) => this.quests.isDone(id));
+    const ok = writeSave(slot, st, { quest: tr?.def.title ?? QUESTS[last]?.title ?? 'Blood of the North', step: tr?.step.text ?? (last === ORDER.at(-1) ? 'The End' : 'Between chapters'), playtime: st.playtime });
+    if (!ok) this.ui.toast('Could not save progress. Check browser storage.');
+    return ok;
   }
-  autosave() { this.saveGame('auto'); }
-  reloadCheckpoint() { try { sessionStorage.setItem('botn.boot', 'load:auto'); } catch { /* ignore */ } location.reload(); }
+  autosave() { return this.saveGame(this.checkpoint); }
+  reloadCheckpoint() { try { sessionStorage.setItem('botn.boot', 'load:' + this.checkpoint); } catch { /* ignore */ } location.reload(); }
   quitToMenu() { if (this.started && this.state.stage === 'day' && !this.activity) this.autosave(); location.reload(); }
   pause() {
     if (!RUNNING.has(this.mode) || this.mode === 'cutscene') return;
@@ -325,7 +339,7 @@ class Game {
         if (this.ravens.eye) { if (inp.hit('pause') || inp.hit('raven')) this.ravens.exitEye(); }
         else if (inp.hit('raven')) this.ravens.enterEye();
         else if (inp.hit('pause')) this.pause();
-        else if (inp.hit('journal')) this.openPanelFromPlay('journal');
+        else if (inp.hit('journal')) { this.ui.sel.quest = null; this.openPanelFromPlay(this.guided ? 'campaign' : 'journal'); }
         else if (inp.hit('inventory')) this.openPanelFromPlay('inventory');
         else if (inp.hit('map')) this.openPanelFromPlay('map');
         else if (inp.hit('skills')) this.openPanelFromPlay('skills');

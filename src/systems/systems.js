@@ -80,6 +80,13 @@ export class Inventory {
   count(id) { return this.data[id] || 0; }
   has(id, n = 1) { return this.count(id) >= n; }
   add(id, n = 1, quiet = false) {
+    if (this.game.guided && n > 0 && !this.has(id)) {
+      const active = this.game.quests.tracked().find(({ def }) => def.kind === 'main');
+      if (active) {
+        const finds = active.q.finds ||= [];
+        if (!finds.includes(id)) finds.push(id);
+      }
+    }
     this.data[id] = this.count(id) + n;
     if (!quiet) { this.game.ui.toast(`+${n} ${this.items[id]?.name ?? id}`); this.game.audio.play('pickup'); }
     this.game.events.emit('item', id, this.data[id]);

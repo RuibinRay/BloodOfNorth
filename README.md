@@ -1,5 +1,7 @@
 # Blood of the North — Rise of the Raven King
 
+**[Guided campaign](docs/CAMPAIGN.md)** · Follow 67 chapters in order with a separate checkpoint. Press **J** for the illustrated chapter record and **N** to walk or jog. [Full objective checklist with spoilers](docs/CAMPAIGN_CHECKLIST.md) · Run `npm run campaign` to test the sequence, opening and final walk.
+
 A third-person Viking action RPG that follows the owner's story, *The Rise of the Raven King*
 ([docs/story](docs/story/THE_RISE_OF_THE_RAVEN_KING.md): seven acts and an epilogue). This repository holds
 **slice 0.29**: Act I (Eirik's childhood), Act II (nineteen: Bjornstead, the raid, the walls, Kaupang and the

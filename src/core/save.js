@@ -1,7 +1,7 @@
 // Settings + save slots, stored in localStorage (wrapped so the game still runs without storage).
 const PREFIX = 'botn.';
 export const SAVE_VERSION = 1;
-export const SLOTS = ['auto', 'slot1', 'slot2', 'slot3'];
+export const SLOTS = ['campaign', 'auto', 'slot1', 'slot2', 'slot3'];
 
 export const DEFAULT_SETTINGS = {
   sensitivity: 1, invertY: false, subtitles: true, subtitleSize: 1, difficulty: 'normal',

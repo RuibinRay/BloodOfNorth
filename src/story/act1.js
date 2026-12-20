@@ -710,65 +710,66 @@ export class Act1 {
   /** Start the open-world prototype the same way. */
   beginOpen() {
     const g = this.g, st = this.st;
+    g.guided = false; // a sandbox visit never replaces the story checkpoint
     st.stage = 'open'; st.quests.q_open = { status: 'active', step: 0, count: 0 }; st.open = null; st.player = null;
     Object.assign(g.player, { health: 100, warmth: 100, hunger: 100 }); g.sky.time = 9.5; g.player.pos.set(152, 0, -137);
-    g.saveGame('auto'); g.reloadCheckpoint();
+    if (g.autosave()) g.reloadCheckpoint();
   }
   /** Start the Epilogue the same way: twelve years later, a morning at Ravenhold. */
   beginEpilogue() {
     const g = this.g, st = this.st;
     st.stage = 'act2'; st.quests.q_ravenhold = { status: 'active', step: 0, count: 0 }; st.flags.a2v = 2; st.flags.e8begun = false; st.flags.e8seen = []; st.player = null;
     Object.assign(g.player, { health: 100, warmth: 100, hunger: 100 }); g.sky.time = 8.4;
-    g.saveGame('auto'); g.reloadCheckpoint();
+    if (g.autosave()) g.reloadCheckpoint();
   }
   /** Start Act VII the same way: a grey morning off Svartøy. */
   beginAct7() {
     const g = this.g, st = this.st;
     st.stage = 'act2'; st.quests.q_firewater = { status: 'active', step: 0, count: 0 }; st.flags.a2v = 2; st.flags.a7begun = false; st.player = null;
     Object.assign(g.player, { health: 100, warmth: 100, hunger: 100 }); g.sky.time = 7.3;
-    g.saveGame('auto'); g.reloadCheckpoint();
+    if (g.autosave()) g.reloadCheckpoint();
   }
   /** Start Act VI the same way: the boat from Myrholm has come. */
   beginAct6() {
     const g = this.g, st = this.st;
     st.stage = 'act2'; st.quests.q_marsh = { status: 'active', step: 0, count: 0 }; st.flags.a2v = 2; st.player = null;
     Object.assign(g.player, { health: 100, warmth: 100, hunger: 100 }); g.sky.time = 15.5;
-    g.saveGame('auto'); g.reloadCheckpoint();
+    if (g.autosave()) g.reloadCheckpoint();
   }
   /** Start Act V the same way: the autumn after Hedeby Sound. */
   beginAct5() {
     const g = this.g, st = this.st;
     st.stage = 'act2'; st.quests.q_carry = { status: 'active', step: 0, count: 0 }; st.flags.a2v = 2; st.player = null;
     Object.assign(g.player, { health: 100, warmth: 100, hunger: 100 }); g.sky.time = 13.4;
-    g.saveGame('auto'); g.reloadCheckpoint();
+    if (g.autosave()) g.reloadCheckpoint();
   }
   /** Start Act IV the same way: two quiet years after Iron Shore. */
   beginAct4() {
     const g = this.g, st = this.st;
     st.stage = 'act2'; st.quests.q_gold = { status: 'active', step: 0, count: 0 }; st.flags.a2v = 2; st.player = null;
     Object.assign(g.player, { health: 100, warmth: 100, hunger: 100 }); g.sky.time = 9.4;
-    g.saveGame('auto'); g.reloadCheckpoint();
+    if (g.autosave()) g.reloadCheckpoint();
   }
   /** Start Act III the same way: the spring after the Sea-Raven came home. */
   beginAct3() {
     const g = this.g, st = this.st;
     st.stage = 'act2'; st.quests.q_isle = { status: 'active', step: 0, count: 0 }; st.flags.a2v = 2; st.player = null;
     Object.assign(g.player, { health: 100, warmth: 100, hunger: 100 }); g.sky.time = 9.2;
-    g.saveGame('auto'); g.reloadCheckpoint();
+    if (g.autosave()) g.reloadCheckpoint();
   }
   /** Start Act II the same way: ten winters on. */
   beginAct2() {
     const g = this.g, st = this.st;
     st.stage = 'act2'; st.quests.q_ten = { status: 'active', step: 0, count: 0 }; st.flags.axeHidden = true; st.flags.a2v = 2; st.player = null;
     Object.assign(g.player, { health: 100, warmth: 100, hunger: 100 }); g.sky.time = 14.6;
-    g.saveGame('auto'); g.reloadCheckpoint();
+    if (g.autosave()) g.reloadCheckpoint();
   }
   /** Start Chapter 3 the same way. */
   beginChapter3() {
     const g = this.g, st = this.st;
     st.stage = 'ch3'; st.quests.q_hearth = { status: 'active', step: 0, count: 0 };
     Object.assign(g.player, { health: 100, warmth: 100, hunger: 100 }); g.sky.time = 10;
-    g.saveGame('auto'); g.reloadCheckpoint();
+    if (g.autosave()) g.reloadCheckpoint();
   }
   /** Start Chapter 2 from a clean world: write the opening checkpoint, then reload into it. */
   beginChapter2() {
@@ -776,7 +777,7 @@ export class Act1 {
     for (const id of Object.keys(st.quests)) if (st.quests[id].status === 'active') delete st.quests[id]; // unfinished village errands burned with the village
     st.stage = 'ch2'; st.quests.q_white = { status: 'active', step: 0, count: 0 };
     Object.assign(g.player, { health: 100, warmth: 70, hunger: 38 }); g.sky.time = 7.5;
-    g.saveGame('auto'); g.reloadCheckpoint();
+    if (g.autosave()) g.reloadCheckpoint();
   }
 
   // =====================================================================================
