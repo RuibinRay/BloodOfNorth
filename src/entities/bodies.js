@@ -242,6 +242,16 @@ export function buildBody(h, L, D, part, face, grp, C) {
     const el = (j['el' + side] = grp(sh, 0, -D.upper, 0));
     const ha = (j['ha' + side] = grp(el, 0, -D.fore, 0));
     const elT = twin(grp, el, 0, D.upper, 0), A = armProfile(s, am);
+    if (L.muscle && !kid) {
+      // Rounded shoulder cap, biceps belly and the taper from elbow to wrist.
+      for (const r of A) {
+        const bell = (at, width) => Math.exp(-(((r.y - at) / width) ** 2)) * L.muscle;
+        const cap = bell(-.018, .056), upper = bell(-.148, .071), lower = bell(-.38, .065);
+        r.rx *= 1 + .12 * cap + .12 * upper + .14 * lower;
+        r.f *= 1 + .09 * cap + .23 * upper + .16 * lower;
+        r.k *= 1 + .14 * cap + .16 * upper + .075 * lower;
+      }
+    }
     const short = L.sleeve == null, low = L.sleeve ?? L.skin, end = -0.205;
     const whole = !short && L.sleeve === wear; // a long sleeve of the same cloth: one piece from the shoulder to the wrist
     const arm = whole ? [loft(A, [0.044, 0.03, -0.002, -0.05, -0.1, -0.16, -0.245, -0.29, -0.335, -0.4, -0.48, -0.55], { n: 8, hex: wear, bone2: elT, seed: 40 + s, capTop: 0.006 })]
@@ -250,7 +260,10 @@ export function buildBody(h, L, D, part, face, grp, C) {
     const band = (ys, k) => loft(A, ys, { n: 8, hex: L.trim, bone2: elT, seed: 49, jitter: 0.03, shape: (v) => { const g = v.i === 0 || v.i === 3 ? 0.002 : k; v.x += Math.cos(v.a) * g; v.z += Math.sin(v.a) * g; } });
     if (short && !L.mail) arm.push(band([-0.19, -0.19, -0.222, -0.222], 0.0075)); // a short sleeve ends in a band above the elbow
     if (!short) arm.push(band([-0.5, -0.5, -0.535, -0.535], 0.0055)); // and a long one at the wrist
-    part(sh, arm);
+    // Only the sleeve and muscle follow these scales. The wrist and grip stay rigid.
+    j['fore' + side] = elT;
+    j['arm' + side] = grp(sh, 0, 0, 0);
+    part(j['arm' + side], arm);
     buildHand(h, side, s, ha, L, hm, part, face, grp);
   }
 
@@ -274,16 +287,19 @@ export function buildBody(h, L, D, part, face, grp, C) {
       { y: 0.162, rx: 0.033, f: 0.022, k: 0.022, cz: sole + 0.022, p: 2.2 },
       { y: 0.178, rx: 0.016, f: 0.013, k: 0.013, cz: sole + 0.016 },
     ].map((r) => ({ ...r, rx: r.rx * (0.9 + 0.1 * lm) * (fem ? 0.92 : 1), cx: -0.004 * s }));
-    leg.push(loft(F.slice().reverse(), F.map((r) => r.y).reverse(), { n: 8, axis: 'z', hex: L.boots, bone2: knT, wfn: () => 1, seed: 46 + s, capTop: 0.004, capBot: 0.004, dark: (v) => (v.z < sole + 0.006 ? 0.5 : 1) }));
-    part(lg, leg);
+    const ankle = j['ankle' + side] = grp(j['kn' + side], 0, -D.shin, 0);
+    const boot = grp(ankle, 0, D.shin + D.thigh, 0);
+    part(boot, [loft(F.slice().reverse(), F.map((r) => r.y).reverse(), { n: 8, axis: 'z', hex: L.boots, seed: 46 + s, capTop: 0.004, capBot: 0.004, dark: (v) => (v.z < sole + 0.006 ? 0.5 : 1) })]);
+    j['quad' + side] = grp(lg, 0, 0, 0);
+    part(j['quad' + side], leg);
   }
 
   // ---- the skirt or dress, in two halves that each go a way with their thigh (a woman's dress to the ankle, a man's tunic to the thigh)
   const long = !!L.female, hem = long ? -0.86 : -0.33, flare = long ? 0.3 : 0.24, top = sample(hp, 0.03);
   const skirt = [
     { y: 0.035, rx: top.rx + 0.003, f: top.f + 0.003, k: top.k + 0.003, p: 2.3 },
-    { y: -0.06, rx: (long ? 0.176 : 0.178) * B.wb, f: (0.122 + 0.02 * B.belly) * dep, k: 0.118 * dep, p: 2.2 },
-    { y: long ? -0.2 : -0.17, rx: 0.2 * B.wb * (fem ? 1.05 : 1), f: 0.148 * dep, k: 0.15 * dep, p: 2.1 },
+    { y: -0.06, rx: (long ? 0.181 : 0.197) * B.wb, f: (0.136 + 0.02 * B.belly) * dep, k: 0.132 * dep, p: 2.2 },
+    { y: long ? -0.2 : -0.17, rx: 0.215 * B.wb * (fem ? 1.05 : 1), f: 0.165 * dep, k: 0.163 * dep, p: 2.1 },
     { y: hem, rx: flare * B.wb, f: flare * 0.78 * dep, k: flare * 0.8 * dep, p: 2 },
   ];
   const ys = long ? [0.035, -0.06, -0.2, -0.4, -0.6, -0.82, -0.82, hem] : [0.035, -0.06, -0.17, -0.295, -0.295, hem], sk = [];
@@ -292,7 +308,7 @@ export function buildBody(h, L, D, part, face, grp, C) {
     const by = (k, low) => (v) => k * ((long ? 0.72 : 0.22) + (long ? 0.28 : 0.78) * smoothstep(0.015, 0.13, s * v.x)) * smoothstep(long ? 0.03 : 0.0, low, v.y); // most at the side over the thigh, a little at the middle, so a seam there opens a little in a long stride
     sk.push(loft(skirt, ys, { n: 8, arc, hex: L.tunic, bone2: follow, seed: 2 + s, col: (y, i) => (i >= ys.length - 2 ? L.trim : L.tunic),
       shape: (v) => { const q = 1 + 0.045 * smoothstep(-0.02, long ? -0.6 : -0.25, v.y) * Math.sin(v.a * 7 + 0.6); v.x *= q; v.z *= q; }, // folds
-      wfn: by(long ? 0.78 : 0.62, long ? -0.2 : -0.25) }));
+      wfn: by(long ? 0.78 : 0.79, long ? -0.2 : -0.15) }));
     if (L.mail) sk.push(loft(skirt, [0.035, -0.06, -0.17], { n: 8, arc, grow: 0.006, hex: C.MAIL, bone2: follow, seed: 20 + s, wfn: by(0.6, -0.25) })); // a mail shirt to the thigh, over the tunic
     if (L.apron) sk.push(loft(skirt, long ? [0.035, -0.06, -0.2, -0.4, -0.62] : [0.035, -0.06, -0.17, -0.28], { n: 3, arc: s > 0 ? [Math.PI / 2 - 0.42, Math.PI / 2] : [Math.PI / 2, Math.PI / 2 + 0.42], grow: 0.012, hex: L.apron, bone2: follow, seed: 30 + s, jitter: 0.03, wfn: by(0.3, -0.3) }));
   }

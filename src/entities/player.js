@@ -10,7 +10,7 @@ import { ITEMS } from '../data/act1.js';
 const _look = new THREE.Vector3();
 const MAIL = 0.85; // what a mail shirt leaves of a blow (A3.mail in data/act3.js says the same)
 export const EIRIK_ADULT = {
-  scale: 1.0, build: 1.08, skin: 0xdcae8e, hair: 0xa87e45, hairStyle: 'shoulder', beard: 'short', eyes: 0x86aec6, scar: 'lightning',
+  scale: 1.0, build: 1.16, heft: 1.08, muscle: 1, skin: 0xdcae8e, hair: 0xa87e45, hairStyle: 'shoulder', beard: 'short', eyes: 0x86aec6, scar: 'lightning',
   face: 'even', jaw: 0.95, chin: 0.34, ridge: 0.45, brows: 1.05, // shoulder-length dark blond hair, a short beard, steady grey eyes (his portrait)
   tunic: 0x55664a, trim: 0xb0652a, legs: 0x4a3f33, boots: 0x33261a, sleeve: 0x55664a,
   shield: 0, // the red one with the pale band is always his
@@ -517,12 +517,18 @@ export class Player {
     h.breath = this.stamina < 30 ? 2.8 : this.sprinting || g.combat.active ? 1.8 : 1;
     // Drive strides from ground actually covered so pushing into a wall doesn't play running steps.
     const travelled = Math.hypot(this.pos.x - px, this.pos.z - pz) / Math.max(dt, 1e-5);
-    h.setLocomotion(this.moving ? Math.min(this.speed, travelled) : 0, this.crouch);
+    const travelYaw = Math.atan2(this.pos.x - px, this.pos.z - pz);
+    h.setLocomotion(this.moving ? Math.min(this.speed, travelled) : 0, this.crouch, travelYaw - this.yaw);
     h.update(dt);
     const act = h.action; // the stroke his blade leaves in the air: brighter for a heavy blow, blue-white when the storm is in it
     if (act && SWINGS.test(act.name)) {
       const f = act.t / act.dur, side = act.name === 'twinL' ? 'L' : 'R';
-      if (f > 0.27 && f < 0.66 && h.blade(side, _v, _d)) { const tr = g.fx.trailFor(this), st = this.breakT > 0 || act.storm || act.turning; if (tr) tr.add(_v, _d, st ? 0.5 : 0.95, st ? 0.78 : 0.95, 1, st ? 0.95 : act.heavy ? 0.8 : 0.5); }
+      const hit = act.hitAt ?? .4;
+      if (f > hit - .16 && f < hit + .13 && h.blade(side, _v, _d)) {
+        const tr = g.fx.trailFor(this), st = this.breakT > 0 || act.storm || act.turning;
+        _v.lerp(_d, st ? .18 : .58);
+        if (tr) tr.add(_v, _d, st ? .5 : .95, st ? .78 : .95, 1, st ? .82 : act.heavy ? .42 : .27);
+      }
     }
     this.noise = !this.moving ? 0 : this.crouch ? 1.2 : this.sprinting ? 10 : this.walking ? 2.8 : 5;
     this.updateCamera(dt, ctrl);

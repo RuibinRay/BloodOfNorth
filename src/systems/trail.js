@@ -91,11 +91,18 @@ function approach(g, tracked, marker) {
   // Stay inside the interaction radius regardless of the direction of arrival.
   return gap < 1.5 && it.r - gap > 0.8 ? Math.min(1.65, it.r - gap - 0.45) : 0;
 }
-export function walkTarget(g, tracked, marker) {
+function eligible(g, tracked, marker) {
   return marker && tracked && !manualQuests.has(tracked.id) && !manualSteps.has(tracked.id + '.' + tracked.step.id) &&
     g.settings.objectiveMarkers && !g.combat.active &&
-    !g.player.riding && !g.player.frozen && !g.ravens.eye && g.mode === 'play' &&
+    !g.player.riding && !g.player.frozen && !g.ravens.eye &&
     distance(g.player.pos, marker) <= limit && approach(g, tracked, marker) > 0;
+}
+export function walkTarget(g, tracked, marker) {
+  return g.mode === 'play' && eligible(g, tracked, marker);
+}
+export function previewTrail(g, tracked, marker) {
+  if (!eligible(g, tracked, marker) || g.player.crouch || g.player.float != null) return null;
+  return walkingPath(g.world, g.player.pos, marker, approach(g, tracked, marker));
 }
 
 export class Trail {

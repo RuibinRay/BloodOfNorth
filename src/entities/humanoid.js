@@ -9,8 +9,9 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { M, STUFF, at, box, cyl, cone, sphere, tint, merge, shieldGeo, shared } from '../world/geo.js';
 import { buildHead } from './heads.js';
 import { buildBody, gripPoint, curl } from './bodies.js';
+import { thigh, shin, cadence, stride, strikeTime, flex, brace } from './motion.js';
 
-const D = { hip: 0.94, thigh: 0.44, shin: 0.44, chestY: 0.2, shoulderY: 0.3, neckY: 0.42, upper: 0.29, fore: 0.27 }; // how far apart the shoulders are depends on the build: see bodies.js
+const D = { hip: 0.94, thigh, shin, chestY: 0.2, shoulderY: 0.3, neckY: 0.42, upper: 0.29, fore: 0.27 };
 const DEFAULT_LOOK = {
   scale: 1, child: false, female: false, build: 1, skin: 0xd8a888, hair: 0x6b4a2b, hairStyle: 'short', beard: null,
   tunic: 0x6f6048, trim: 0x8a2f25, legs: 0x4b4034, boots: 0x33261a, cloak: null, fur: false, helmet: false, apron: null, mail: false, // mail: a ring shirt over the tunic
@@ -40,6 +41,7 @@ const VISEME = { a: 0.95, o: 0.8, e: 0.55, i: 0.4, u: 0.45, y: 0.4, m: 0, b: 0, 
 const _t = new THREE.Vector3(), _u = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion(), DOWN = new THREE.Vector3(0, -1, 0), XAX = new THREE.Vector3(1, 0, 0);
 const POSE_KEYS = ['hy', 'hrx', 'hry', 'crx', 'cry', 'crz', 'nrx', 'nry', 'slx', 'sly', 'slz', 'srx', 'sry', 'srz', 'elL', 'elR', 'llx', 'llz', 'lrx', 'lrz', 'knL', 'knR', 'pitch', 'by'];
 const REST = { slz: 0.09, srz: -0.09, elL: -0.12, elR: -0.12 };
+POSE_KEYS.push('hx', 'hrz', 'footL', 'footR');
 
 // ---- persistent overlay poses -----------------------------------------------------------
 const shielded = (h) => !!(h.items.L && /shield|buckler/.test(h.items.L.userData.name || ''));
@@ -128,9 +130,9 @@ const ACTIONS = {
   ]),
   atk3: S([ // overhead: up on the toes, then everything comes down with it
     [0, { srx: -2.0, elR: -1.2, crx: -0.05 }],
-    [0.2, { srx: -3.1, elR: -1.25, crx: -0.3, slx: -2.2, elL: -1.1, hy: 0.03, by: 0.03, lrx: 0.2, llx: -0.15, nrx: -0.2 }, 'out'],
-    [0.29, { srx: -3.05, elR: -1.1, crx: -0.28, slx: -2.1, elL: -1.0, hy: 0.03, by: 0.03, lrx: 0.2, llx: -0.15, nrx: -0.18 }],
-    [0.39, { srx: -0.75, elR: -0.03, crx: 0.58, hy: -0.16, by: 0, knL: 0.6, knR: 0.45, llx: -0.5, lrx: 0.3, slx: -0.6, elL: -0.4, nrx: 0.1 }, 'in'],
+    [0.2, { srx: -2.74, srz: -.32, elR: -.94, crx: -.14, cry: -.34, slx: -.96, elL: -1.12, hy: -.065, lrx: .2, llx: -.15, nrx: .19, nry: .3 }, 'out'],
+    [0.29, { srx: -2.79, srz: -.28, elR: -.87, crx: -.12, cry: -.31, slx: -.87, elL: -1.08, hy: -.069, lrx: .2, llx: -.15, nrx: .17, nry: .3 }],
+    [0.39, { srx: -1.04, elR: -.08, crx: .38, cry: .14, hy: -.14, knL: .6, knR: .45, llx: -.5, lrx: .3, slx: -.34, elL: -.95, nrx: -.21 }, 'in'],
     [0.53, { srx: -0.5, elR: -0.12, crx: 0.68, hy: -0.2, knL: 0.7, knR: 0.5, llx: -0.5, lrx: 0.3, slx: -0.5, elL: -0.5, nrx: 0.1 }, 'out'],
     [0.78, { srx: -0.6, elR: -0.6, crx: 0.25, hy: -0.07, knL: 0.3, knR: 0.25, llx: -0.2, lrx: 0.12 }, 'io'],
     [1, {}],
@@ -453,7 +455,9 @@ export class Humanoid {
     j.shL.quaternion.copy(_q).multiply(_q2); j.elL.rotation.x = -(Math.PI - E);
   }
 
-  setLocomotion(speed, crouch = false) { this.speed = speed; this.crouch = crouch; }
+  setLocomotion(speed, crouch = false, direction = 0) {
+    this.speed = speed; this.crouch = crouch; this.direction = direction;
+  }
   setLoop(name) { this.loop = name; }
   /** Play a one-shot action. opts: { hitAt: 0..1, onHit, onEnd } */
   play(name, dur, opts = {}) {
@@ -481,35 +485,27 @@ export class Humanoid {
       this.bank = damp(this.bank, clamp(turn * 0.045, -0.2, 0.2) * Math.min(1, sp / 2.5), 6, dt);
       this.lean = damp(this.lean, clamp(acc * 0.022, -0.12, 0.16), 5, dt);
     }
-    if (sp > 0.12) this.phase += dt * (4.4 + sp * 1.05) * (this.crouch ? 0.8 : 1);
-    const s = Math.sin(this.phase), c = Math.cos(this.phase);
-    if (sp > 0.3 && Math.sign(s) !== this._ls && this.onStep) this.onStep();
-    this._ls = Math.sign(s);
-    if (this.crouch) {
-      const a = sp > 0.12 ? Math.min(1, sp / 1.5) : 0;
-      p.hy = -0.34; p.crx = 0.5; p.nrx = -0.35;
-      p.llx = -1.0 - s * 0.3 * a; p.lrx = -1.0 + s * 0.3 * a;
-      p.knL = 1.85 + Math.max(0, c) * 0.3 * a; p.knR = 1.85 + Math.max(0, -c) * 0.3 * a;
-      p.slx = -0.35 + s * 0.22 * a; p.srx = -0.35 - s * 0.22 * a; p.elL = p.elR = -0.9;
-    } else if (sp > 0.12) {
-      // Walking and running. One leg swings while the other stands: the swinging knee folds and the foot is carried
-      // through, the hips turn with the stride and the shoulders against it, each arm swings with the far leg and
-      // bends as it comes forward, and the head stays facing the way he is going. Running, he leans into it, the
-      // stride reaches further in front than behind, and he rises off the ground between footfalls.
-      const A = clamp(0.26 + sp * 0.16, 0.3, 1.0), run = smoothstep(2.4, 4.6, sp), walk = 1 - run;
-      const sw = Math.max(0, c), swR = Math.max(0, -c);                  // how far through its swing each leg is (left, right)
-      p.llx = -s * A - run * 0.14; p.lrx = s * A - run * 0.14;
-      p.knL = 0.08 + sw * A * (1.3 + run * 0.75) + Math.max(0, -s) * 0.1 * walk;   // folded in the swing; a little give as the weight comes onto it
-      p.knR = 0.08 + swR * A * (1.3 + run * 0.75) + Math.max(0, s) * 0.1 * walk;
-      p.llz = 0.03 + sw * 0.03; p.lrz = -0.03 - swR * 0.03;              // the swinging foot clears the standing one
-      p.hy = Math.cos(this.phase * 2) * (0.02 + run * 0.035) * A - 0.012 - run * 0.03;
-      p.hry = -s * (0.09 + run * 0.05) * A; p.hrx = run * 0.06;
-      p.crx = 0.05 + run * 0.24 + this.lean; p.cry = s * (0.13 + run * 0.1) * A; p.crz = -c * 0.03 * walk - this.bank;
-      p.nry = -p.cry * 0.75 - p.hry * 0.5 + this.bank * 0.9; p.nrx = -(run * 0.16 + this.lean * 0.6);   // the head does not swing with the shoulders, and looks into a turn
-      const armA = A * (0.7 + run * 0.35);
-      p.slx = s * armA - run * 0.1; p.srx = -s * armA - run * 0.1;
-      p.elL = -(0.16 + run * 1.05) - Math.max(0, -s) * (0.3 + run * 0.25) * A; p.elR = -(0.16 + run * 1.05) - Math.max(0, s) * (0.3 + run * 0.25) * A;
-      p.slz = REST.slz + run * 0.1; p.srz = REST.srz - run * 0.1;
+    const moving = sp > .12;
+    if (moving) this.phase += dt * cadence(sp, this.crouch);
+    const step = Math.floor(this.phase / Math.PI);
+    const landed = sp > .3 && step !== this._ls;
+    this._ls = step;
+    if (moving || this.crouch) {
+      const forward = Math.cos(this.direction || 0), lateral = Math.sin(this.direction || 0);
+      const run = this.crouch ? 0 : smoothstep(2, 4.8, sp);
+      const swing = Math.cos(this.phase - .22) * Math.min(1, sp / 1.25) * forward;
+      const arm = swing * (.36 + .62 * run);
+      stride(p, this.phase, sp, this.crouch, forward, lateral);
+      p.crx = this.crouch ? .48 : .055 + run * .23 + this.lean;
+      p.cry = .18 * swing + .08 * run * swing;
+      p.crz = -p.hrz * 1.6 - this.bank;
+      p.nry = -p.cry * .78 - p.hry * .6 + this.bank * .9;
+      p.nrx = this.crouch ? -.35 : -(run * .16 + this.lean * .6);
+      const bend = this.crouch ? -.9 : -.23 - run * .96;
+      const base = this.crouch ? -.35 : -.1 * run;
+      p.slx = base + arm; p.srx = base - arm;
+      p.elL = bend - Math.max(0, -arm) * .46; p.elR = bend - Math.max(0, arm) * .46;
+      p.slz += .06 + run * .11; p.srz -= .06 + run * .11;
     } else {
       // Standing: his weight goes from one leg to the other every few seconds (the hips swing over the standing foot,
       // the other knee eases, the shoulders settle the other way), he breathes, and now and then looks about him.
@@ -519,18 +515,34 @@ export class Humanoid {
       p.knL = Math.max(0, w) * 0.16; p.knR = Math.max(0, -w) * 0.16; p.llz = 0.035 + Math.max(0, w) * 0.03; p.lrz = -0.035 - Math.max(0, -w) * 0.03;
       p.slx = Math.sin(this.t * 0.9 + this.seed) * 0.03; p.srx = -Math.sin(this.t * 0.9 + this.seed) * 0.03; p.elL = REST.elL - 0.04 - Math.max(0, e) * 0.06; p.elR = REST.elR - 0.04 - Math.max(0, -e) * 0.06;
     }
+    if (!moving && !this.crouch) p.hy -= .035;
     const st = this.built.stoop; // an old back: the shoulders come forward and the head lifts to see ahead
     if (st && !this.crouch) { p.crx += st * 0.26; p.nrx -= st * 0.2; p.hy -= st * 0.018; p.knL += st * 0.08; p.knR += st * 0.08; }
     if (this.loop && LOOPS[this.loop]) LOOPS[this.loop](p, this.t, this);
     this.plantFeet(p, dt);
-    let lambda = 11;
+    let lambda = moving ? 18 : 11;
     const a = this.action;
     if (a) {
       a.t += dt;
       const f = a.t / a.dur, keys = ACTIONS[a.name];
-      if (keys && keys.smooth) sampleKeys(keys, Math.min(1, f), p);
+      if (keys && keys.smooth) {
+        sampleKeys(keys, strikeTime(a.name, Math.min(1, f), a.hitAt), p);
+        if (a.hitAt && /^(atk|twinL|thrust|slam|shove)/.test(a.name)) {
+          const load = smoothstep(0, a.hitAt * .6, f), transfer = smoothstep(a.hitAt * .5, a.hitAt, f);
+          const weight = load * (1 - smoothstep(a.hitAt + .06, .94, f));
+          const side = a.name === 'atk2' || a.name === 'twinL' ? -1 : 1;
+          p.hx += side * (transfer - .45) * (a.heavy ? .115 : .085) * weight;
+          p.llz += .12 * weight; p.lrz -= .12 * weight;
+          p.footL *= 1 - weight; p.footR *= 1 - weight;
+          if (a.name !== 'slam') {
+            p.hry += side * .13 * Math.sin(transfer * Math.PI) * weight;
+            p.crx += weight * (transfer - .6) * (a.heavy ? .17 : .09);
+            brace(p, side, weight, transfer, a.name === 'thrust');
+          }
+        }
+      }
       else if (keys) { let pose = keys[0][1]; for (const [at_, ps] of keys) if (f >= at_) pose = ps; for (const k in pose) p[k] = pose[k]; }
-      lambda = keys && keys.smooth ? 42 : 21;
+      lambda = keys && keys.smooth ? (a.hitAt ? 64 : 42) : 21;
       if (!a.fired && a.onHit && f >= (a.hitAt ?? 0.4)) { a.fired = true; a.onHit(); }
       this.roll = a.name === 'dodge' && a.roll ? a.roll * 6.2832 * smoothstep(0.06, 0.94, Math.min(1, f)) : 0; // a roll turns him right over, forward or back
       if (f >= 1) { this.action = null; this.roll = 0; if (a.onEnd) a.onEnd(); }
@@ -543,6 +555,7 @@ export class Humanoid {
       this.grip[side] += (want - this.grip[side]) * Math.min(1, dt * 12); curl(this, side, this.grip[side]);
     }
     this.applyPose();
+    if (landed && this.onStep) this.onStep();
     this.updateFace(dt);
     const bow = this.items.L; // the bow bends and the string comes back with the draw
     if (bow && bow.userData.setDraw) { bow.userData.setDraw(this.loop === 'aim' ? this.param || 0 : 0, this.loop === 'aim' && this.nocked !== false); if (this.loop === 'aim' && !this.action) this.gripString(bow); }
@@ -568,15 +581,19 @@ export class Humanoid {
   }
   applyPose() {
     const c = this.cur, j = this.j;
-    j.hips.position.y = D.hip + c.hy; j.hips.rotation.set(c.hrx, c.hry, 0);
+    j.hips.position.set(c.hx, D.hip + c.hy, 0); j.hips.rotation.set(c.hrx, c.hry, c.hrz);
     j.chest.rotation.set(c.crx, c.cry, c.crz); j.head.rotation.set(c.nrx + this.gaze.pitch * 0.62, c.nry + this.gaze.yaw * 0.62, 0);
     j.shL.rotation.set(c.slx, c.sly, c.slz); j.shR.rotation.set(c.srx, c.sry, c.srz);
     j.elL.rotation.x = c.elL; j.elR.rotation.x = c.elR;
     j.lgL.rotation.set(c.llx, 0, c.llz); j.lgR.rotation.set(c.lrx, 0, c.lrz);
     j.knL.rotation.x = c.knL; j.knR.rotation.x = c.knR;
+    const grounded = !this.loop || this.loop === 'guard' || this.loop === 'block' || this.loop === 'aim';
+    j.ankleL.rotation.set(grounded ? clamp(c.footL - c.llx - c.knL, -1, .65) : 0, 0, grounded ? -c.llz - c.hrz : 0);
+    j.ankleR.rotation.set(grounded ? clamp(c.footR - c.lrx - c.knR, -1, .65) : 0, 0, grounded ? -c.lrz - c.hrz : 0);
     const ro = this.roll || 0, rh = 0.5 * this.scale; // he turns over about the middle of the ball he has made of himself, not about his feet
     this.body.rotation.x = c.pitch + ro; this.body.position.y = c.by + (this.lift || 0) + rh * (1 - Math.cos(ro)); this.body.position.z = -rh * Math.sin(ro);
     this.gripHaft();
+    if (!this.built.kid && this.faceMesh.visible) flex(j, this.action, this.loop === 'block', this.look.mail);
   }
   /** Snap straight to the current target pose (used when teleporting / restoring). */
   snap() { this.update(0.0001); for (const k of POSE_KEYS) this.cur[k] = this.tgt[k]; this.applyPose(); }

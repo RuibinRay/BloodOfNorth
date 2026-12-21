@@ -59,8 +59,8 @@ export class ContactShadows {
 
   leavePrint(g, actor) {
     const { h } = actor;
-    const knee = Math.cos(h.phase) > 0 ? h.j.knR : h.j.knL;
-    knee.localToWorld(foot.set(0, -0.465, 0.045));
+    const ankle = Math.cos(h.phase) > 0 ? h.j.ankleL : h.j.ankleR;
+    ankle.localToWorld(foot.set(0, -0.075, 0.045));
     const mark = this.surface(g.world, foot.x, foot.z, actor.yaw);
     if (!mark || mark.y <= 0 || g.world.onIce(mark.x, mark.z) || Math.abs(mark.y - actor.pos.y) > 0.34) return;
     const last = this.prints.at(-1);
@@ -87,9 +87,8 @@ export class ContactShadows {
     const size = h.scale * clamp((1156 - range) / 460, 0, 1);
     this.stamp(plane, x, plane.y, z, size * 1.12, size * 0.88);
     if (actor.dead || range > 16 * 16) return;
-    for (const knee of [h.j.knL, h.j.knR]) {
-      // Boot sole relative to the knee in buildBody (bodies.js).
-      knee.localToWorld(foot.set(0, -0.465, 0.045));
+    for (const ankle of [h.j.ankleL, h.j.ankleR]) {
+      ankle.localToWorld(foot.set(0, -0.075, 0.045));
       const ground = world.groundAt(foot.x, foot.z);
       const weight = clamp(1 - (foot.y - ground - 0.05 * h.scale) / (0.16 * h.scale), 0, 1);
       if (weight > 0.08 && Math.abs(ground - plane.y) < 0.5)

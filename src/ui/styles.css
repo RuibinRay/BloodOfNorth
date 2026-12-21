@@ -286,6 +286,29 @@ details.chapters li img.thumb { width: 64px; height: 36px; object-fit: cover; ve
 .maptabs { display: flex; gap: 8px; justify-content: center; margin: 0 0 10px; }
 .maptabs button { font: 600 13px var(--serif); letter-spacing: 0.06em; padding: 5px 14px; background: transparent; border: 1px solid #8a7248; border-radius: 3px; cursor: pointer; color: var(--ink-soft); }
 .maptabs button.on { background: var(--wood); color: var(--parch); border-color: var(--wood); }
+#panel-body:has(.atlas) { padding: 12px 22px 18px; }
+.maptabs { flex-wrap: wrap; }
+.atlas { display: grid; grid-template-columns: minmax(0, 1fr) 34%; gap: 20px; align-items: start; }
+.atlas aside { border: 1px solid #7b5c3766; background: #e3cfaa94; box-shadow: 0 2px 10px #4a2c1126; }
+.atlas-art { width: 100%; height: clamp(74px, 14vh, 156px); object-fit: cover; object-position: 50% 38%; display: block; }
+.atlas-notes { padding: 10px 16px; }
+.atlas .mapkey { margin-top: 6px; }
+@media (max-height: 700px) { .atlas-art { height: 72px; } }
+#panel-body .atlas h4 { margin-top: 9px; letter-spacing: .11em; }
+#panel-body .atlas p { line-height: 1.35; }
+.atlas .mapkey { justify-content: start; }
+.atlas-target { display: flex; gap: 10px; align-items: center; text-align: left; width: 100%; margin: 9px 0; padding: 9px 11px; background: var(--wood); border: 1px solid #866442; color: var(--parch); font: 14px var(--serif); cursor: pointer; }
+.atlas-target[hidden] { display: none; }
+.atlas-target:hover { background: var(--blood); }
+.atlas-target b { margin-left: auto; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.atlas-target i { flex-shrink: 0; width: 10px; height: 10px; background: #ffe497; transform: rotate(45deg); }
+.atlas-target .k-wp { transform: none; background: #b9d2e2; clip-path: polygon(50% 100%, 0 0, 100% 0); }
+.trail-key { font-style: italic; }
+.trail-key::before { content: ''; display: inline-block; width: 25px; height: 3px; margin: 0 8px 3px 0; background: #ffe497; border: 1px solid #512e1c; }
+@media (max-width: 740px) {
+  .atlas { grid-template-columns: minmax(0, 1fr); }
+  .maptabs button { padding: 5px 7px; }
+}
 .trees { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; align-items: start; }
 .tree h4 { margin: 0 0 2px; }
 .tree > p { margin: 0 0 8px; font-size: 12.5px; min-height: 2.6em; }

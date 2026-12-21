@@ -12,9 +12,9 @@ import { POI, ISLES, DISTRICT_LINE, GREAT, MAIN, PLACES } from '../world/layout.
 import { mainAt } from '../world/realm.js';
 import { icon, itemIcon, questIcon, ARTS } from './icons.js';
 import { SIZE, HALF } from '../world/terrain.js';
-import { paintChart, labeller, SEA_VIEW, REALM_VIEW } from './chart.js';
+import { paintChart, labeller, SEA_VIEW, REALM_VIEW, contains, frameRoute, mapRegion, scaleBar } from './chart.js';
 import { Minimap } from './minimap.js';
-import { walkTarget } from '../systems/trail.js';
+import { walkTarget, previewTrail } from '../systems/trail.js';
 import { tr, getLang, isCJK, LANGS, setLang, onLang, canvasFont } from '../i18n/i18n.js';
 import { SLOW, FALLS } from './playtest.js';
 const TOWN_LABELS = { hunt: { camp: 'The camp', tannery: 'Tannery yard', harbor: 'Harbor', mews: 'Mews' }, wessex: { quay: 'Quay', market: 'Market', church: 'Church', hall: "The reeve's hall", farm: 'Farm', wall: 'Harbor wall' }, hedeby: { h1: 'First headland', h2: 'Second headland', h3: 'Third headland', beach: 'Beach' }, bjornstead: { hall: "Bjorn's hall", thing: 'Thing stones', birch: 'The old birch', pier: 'Harbour', smithy: 'Smithy', field: 'Barley', pasture: 'Pasture', bridge: 'Bridge', timber: 'Timber' }, kaupang: { quay: 'Quay', market: 'Market', pen: 'Thrall pen', tavern: 'Tavern', thing: 'Thing', skerry: 'The Skerries' } };
@@ -581,21 +581,40 @@ export class UI {
   }
   /** The valley's map, and (buildSeaMap) a chart of a stretch of sea: see chart.js. */
   buildMap(W = 840) { return paintChart({ x0: -HALF, z0: -HALF, w: SIZE, h: SIZE }, W, W, { valley: true, boxes: this.g.world.boxes }); }
-  buildSeaMap(V = SEA_VIEW) { const H = 840, W = Math.round((H * V.w) / V.h); return paintChart(V, W, H, { boxes: this.g.world.boxes }); }
+  buildSeaMap(V = SEA_VIEW, town = null) { const H = 840, W = Math.round((H * V.w) / V.h); return paintChart(V, W, H, { boxes: this.g.world.boxes, town }); }
   render_map(body) {
     const g = this.g, open = g.state.stage === 'open' && g.story.open.built ? g.story.open : null;
-    const pp = g.player.pos, town = mainAt(pp.x, pp.z), away = pp.z > 1600 || Math.abs(pp.x) > 640, tname = tr(town && town.id === 'bjornstead' && g.state.quests.q_fifty ? 'Ravenhold' : town ? town.name : '');
-    const pick = this.mapPick && (open || town) ? this.mapPick : town ? 'town' : !open ? (away ? 'realm' : 'valley') : away ? 'realm' : pp.z > 300 ? 'sea' : 'valley', local = pick === 'town' && town, realm = pick === 'realm' || (pick === 'town' && !town), sea = pick !== 'valley';
+    const pp = g.player.pos, town = mainAt(pp.x, pp.z);
+    const tname = tr(town && town.id === 'bjornstead' && g.state.quests.q_fifty ? 'Ravenhold' : town ? town.name : '');
+    const here = mapRegion(pp, town), pick = this.mapPick && (this.mapPick !== 'town' || town) ? this.mapPick : here;
+    const local = pick === 'town', realm = pick === 'realm', sea = pick !== 'valley';
+    const trk = g.quests.tracked()[0], mk = trk && g.settings.objectiveMarkers ? g.story.markerFor(trk.step) : null;
+    const path = previewTrail(g, trk, mk);
     const V = local ? { x0: town.x - town.half, z0: town.z - town.half, w: town.half * 2, h: town.half * 2 } : realm ? REALM_VIEW : sea ? SEA_VIEW : { x0: -HALF, z0: -HALF, w: SIZE, h: SIZE }, H = 840, W = Math.round((H * V.w) / V.h);
-    if (local) { this.townBase ||= {}; this.townBase[town.id] ||= this.buildSeaMap(V); }
+    if (local) { this.townBase ||= {}; this.townBase[town.id] ||= this.buildSeaMap(V, town); }
     else if (realm) { if (!this.realmBase) this.realmBase = this.buildSeaMap(REALM_VIEW); } else if (sea ? !this.seaBase : !this.mapBase) { if (sea) this.seaBase = this.buildSeaMap(); else this.mapBase = this.buildMap(); }
     const greatSeen = GREAT.filter((s) => open && g.state.open.seen[s.id]).length;
     const named = ISLES.filter((s) => s.name), seen = open ? g.state.open.seen : {}, found = named.filter((s) => seen[s.id]).length;
-    body.innerHTML = `${open || town ? `<div class="maptabs">${town ? `<button data-v="town" class="${local ? 'on' : ''}">${tname}</button>` : ''}<button data-v="valley" class="${sea ? '' : 'on'}">${esc(tr('Hrafnvik valley'))}</button>${open ? `<button data-v="sea" class="${sea && !realm && !local ? 'on' : ''}">${esc(tr('Home waters'))}</button>` : ''}<button data-v="realm" class="${realm ? 'on' : ''}">${esc(tr('The ten islands'))}</button></div>` : ''}
-      <div id="map-wrap" style="aspect-ratio:${W}/${H};width:min(${Math.round((860 * W) / H)}px,100%,calc((100vh - 250px) * ${(W / H).toFixed(3)}))"><canvas width="${W}" height="${H}"></canvas>
+    const tabs = [...(town ? [['town', tname]] : []), ['valley', tr('Hrafnvik valley')], ['sea', tr('Home waters')], ['realm', tr('The ten islands')]];
+    const title = tabs.find(([key]) => key === pick)[1];
+    const art = trk && chapterArt(trk.id);
+    const distance = target => Math.round(Math.hypot(target.x - pp.x, target.z - pp.z)) + ' m';
+    body.innerHTML = `<div class="maptabs">${tabs.map(([key, name]) => `<button data-v="${key}" class="${pick === key ? 'on' : ''}">${esc(name)}</button>`).join('')}</div>
+      <div class="atlas">
+      <div id="map-wrap" style="aspect-ratio:${W}/${H};width:min(100%,calc(max(320px,100vh - 245px) * ${(W / H).toFixed(3)}))"><canvas width="${W}" height="${H}"></canvas>
         <div class="mapctl"><button data-z="in" title="${esc(tr('Zoom in'))}">+</button><button data-z="out" title="${esc(tr('Zoom out'))}">−</button><button data-z="me" title="${esc(tr('Find me'))}">◎</button><button data-z="all" title="${esc(tr('The whole map'))}">⤢</button></div></div>
-      <div class="mapkey"><span><i class="k-you"></i>${esc(tr('You'))}</span><span><i class="k-quest"></i>${esc(tr('Where the quest leads'))}</span><span><i class="k-wp"></i>${esc(tr('Your waypoint'))}</span>${open ? `<span><i class="k-horse"></i>${esc(tr('Your horse'))}</span><span><i class="k-boat"></i>${esc(tr('Your boat'))}</span>${sea ? `<span><i class="k-foe"></i>${esc(tr('A hostile sail'))}</span>` : ''}` : ''}<em>${esc(tr('Scroll to zoom, drag to move'))}</em></div>
-      <p class="muted" style="text-align:center">${esc(local ? tr('{0}, {1}', tname, tr(town.title)) : realm ? tr('The ten islands · {0} of {1} great islands found · the home waters are the box in the north', greatSeen, GREAT.length) : sea ? tr('The Whale Road · {0} of {1} islands found', found, named.length) : tr('The Hrafnvik valley'))} · ${esc(tr('click to set or clear a waypoint · north is up'))}</p>`;
+      <aside>
+        ${art ? `<img class="atlas-art" src="${art}" alt="">` : ''}
+        <div class="atlas-notes">
+        <h3>${esc(title)}</h3>
+        ${open && (realm || sea && !local) ? `<p class="muted">${esc(realm ? tr('The ten islands · {0} of {1} great islands found · the home waters are the box in the north', greatSeen, GREAT.length) : tr('The Whale Road · {0} of {1} islands found', found, named.length))}</p>` : ''}
+        ${trk ? `<h4>${esc(T(trk.def.title))}</h4><p>${esc(g.fmt(trk.step.text))}</p>` : ''}
+        ${mk ? `<button class="atlas-target" data-focus="goal"><i class="k-quest"></i>${esc(tr('Where the quest leads'))}<b>${distance(mk)}</b></button>` : ''}
+        ${path?.length ? `<p class="trail-key">${esc(tr('Hold {0} to walk', g.input.label('trail')))}</p>` : ''}
+        <button class="atlas-target" data-focus="pin"><i class="k-wp"></i>${esc(tr('Your waypoint'))}<b></b></button>
+        <div class="mapkey"><span><i class="k-you"></i>${esc(tr('You'))}</span>${open ? `<span><i class="k-horse"></i>${esc(tr('Your horse'))}</span><span><i class="k-boat"></i>${esc(tr('Your boat'))}</span>${sea ? `<span><i class="k-foe"></i>${esc(tr('A hostile sail'))}</span>` : ''}` : ''}</div>
+        <p class="muted">${esc(tr('Scroll to zoom, drag to move'))} · ${esc(tr('click to set or clear a waypoint · north is up'))}</p>
+        </div></aside></div>`;
     body.querySelectorAll('.maptabs button').forEach((b) => { b.onclick = () => { this.mapPick = b.dataset.v; g.audio.play('ui'); this.render_map(body); }; });
     const up = (t) => (isCJK() ? t : t.toLocaleUpperCase(getLang())), spaced = (t) => t.split('').join(' ');
     // what part of the chart is shown: all of it, or a part zoomed into and moved about (kept for each map while the game runs)
@@ -603,9 +622,26 @@ export class UI {
     this.mapView ||= {}; let vw = this.mapView[vkey] || { ...V };
     const clampView = (v) => { const w = Math.min(V.w, Math.max(V.w / 6, v.w)), h = (w * V.h) / V.w; return { x0: Math.min(V.x0 + V.w - w, Math.max(V.x0, v.x0)), z0: Math.min(V.z0 + V.h - h, Math.max(V.z0, v.z0)), w, h }; };
     const setView = (v) => { vw = clampView(v); this.mapView[vkey] = vw; draw(); };
+    if (this.focusMap) { vw = this.mapView[vkey] = clampView(frameRoute(V, pp, this.focusMap)); this.focusMap = null; }
+    const focus = (target) => {
+      if (!target) return;
+      if (contains(V, target) && (target !== pp || pick === here)) setView(frameRoute(V, pp, target));
+      else { this.mapPick = mapRegion(target, town); this.focusMap = target; this.render_map(body); }
+    };
+    const pin = body.querySelector('[data-focus="pin"]');
+    pin.onclick = () => focus(g.state.waypoint);
+    if (mk) body.querySelector('[data-focus="goal"]').onclick = () => focus(mk);
     const cv = body.querySelector('canvas'), x = cv.getContext('2d'), X = (v) => ((v - vw.x0) / vw.w) * W, Z = (v) => ((v - vw.z0) / vw.h) * H;
     let lab = null; // names are placed so that none lands on another (chart.js); the big ones first, and always
-    const label = (t, px, pz, dy = -8, force = false) => { if (isCJK() && /Georgia$/.test(x.font)) x.font = canvasFont(x.font); return lab(t, X(px), Z(pz), dy, force); };
+    const label = (t, px, pz, dy = -8, force = false) => {
+      const font = x.font;
+      const factor = Math.min(1.6, Math.max(1, W / (cv.clientWidth || W) * .73));
+      x.font = font.replace(/([\d.]+)px/, (_, n) => (n * factor) + 'px');
+      if (isCJK() && /Georgia$/.test(x.font)) x.font = canvasFont(x.font);
+      const placed = lab(t, X(px), Z(pz), dy * factor, force);
+      x.font = font;
+      return placed;
+    }
     const draw = () => {
       lab = labeller(x, W, H);
       const whole = local ? this.townBase[town.id] : realm ? this.realmBase : sea ? this.seaBase : this.mapBase, res = W / vw.w, hi = this.mapHi;
@@ -618,14 +654,13 @@ export class UI {
           if (!cv.isConnected) return;
           const m = 0.3, box = clampView({ x0: vw.x0 - vw.w * m, z0: vw.z0 - vw.h * m, w: vw.w * (1 + 2 * m), h: 0 }), r = W / vw.w;
           box.h = (box.w * V.h) / V.w; Object.assign(box, clampView(box));
-          this.mapHi = { key: vkey, box, res: r, canvas: paintChart(box, Math.round(box.w * r), Math.round(box.h * r), { valley: vkey === 'valley', boxes: g.world.boxes }) };
+          this.mapHi = { key: vkey, box, res: r, canvas: paintChart(box, Math.round(box.w * r), Math.round(box.h * r), { valley: vkey === 'valley', boxes: g.world.boxes, town: local ? town : null }) };
           draw();
         }, 220);
       }
       if (this.parch && this.parch.complete && this.parch.naturalWidth) { x.save(); x.globalCompositeOperation = 'multiply'; x.globalAlpha = 0.32; x.drawImage(this.parch, 0, 0, W, H); x.restore(); } // the chart is drawn on vellum
       x.textAlign = 'center'; x.font = 'italic 18px Georgia'; x.lineWidth = 3;
       if (local) {
-        x.strokeStyle = 'rgba(96,70,44,0.55)'; x.lineWidth = 2.2; for (const r of town.roads || []) { x.beginPath(); r.forEach(([dx, dz], i) => x[i ? 'lineTo' : 'moveTo'](X(town.x + dx), Z(town.z + dz))); x.stroke(); }
         x.font = '600 22px Georgia'; x.fillStyle = '#3a1c14'; { const mid = PLACES[town.id].yard || PLACES[town.id].market || PLACES[town.id].h2 || PLACES[town.id].camp; label(up(tname), town.x + mid[0], town.z + mid[1] + 34, 0, true); }
         x.font = 'italic 14px Georgia';
         for (const [k, n] of Object.entries(TOWN_LABELS[town.id])) { const pt = PLACES[town.id][k]; x.fillStyle = '#2a1c12'; x.beginPath(); x.arc(X(town.x + pt[0]), Z(town.z + pt[1]), 3, 0, 6.3); x.fill(); label(tr(n), town.x + pt[0], town.z + pt[1]); }
@@ -660,7 +695,7 @@ export class UI {
           label(k ? tr(s.name) : '?', s.x, s.z + s.r, k ? 12 : 4);
         }
         x.strokeStyle = '#2a1c12'; x.lineWidth = 1.6;
-        for (const k in open.sea.ports) { const pt = open.sea.ports[k]; if (k !== 'gulen' && !seen[k]) continue; x.beginPath(); x.arc(X(pt.moor[0]), Z(pt.moor[1]), 4.5, 0, 6.3); x.stroke(); x.beginPath(); x.moveTo(X(pt.moor[0]), Z(pt.moor[1]) - 4.5); x.lineTo(X(pt.moor[0]), Z(pt.moor[1]) + 8); x.stroke(); }
+        if (open) for (const k in open.sea.ports) { const pt = open.sea.ports[k]; if (k !== 'gulen' && !seen[k]) continue; x.beginPath(); x.arc(X(pt.moor[0]), Z(pt.moor[1]), 4.5, 0, 6.3); x.stroke(); x.beginPath(); x.moveTo(X(pt.moor[0]), Z(pt.moor[1]) - 4.5); x.lineTo(X(pt.moor[0]), Z(pt.moor[1]) + 8); x.stroke(); }
       }
       if (open && sea) for (const f of open.war.foes) { // a hostile sail, once it is after him or close enough to make out
         if (f.state === 'gone' || f.state === 'sinking' || (f.state === 'patrol' && Math.hypot(f.pos.x - g.player.pos.x, f.pos.z - g.player.pos.z) > 320)) continue;
@@ -671,13 +706,20 @@ export class UI {
         if (!m || open.mounts.on === m || m.aboard) continue;
         x.fillStyle = col; x.strokeStyle = '#2a1c12'; x.lineWidth = 1.5; x.beginPath(); x.ellipse(X(m.pos.x), Z(m.pos.z), m.type === 'ship' ? 10 : m.type === 'boat' ? 7 : 4, m.type === 'ship' ? 5 : 4, 0, 0, 6.3); x.fill(); x.stroke();
       }
-      const trk = g.quests.tracked()[0], mk = trk ? g.story.markerFor(trk.step) : null;
+      if (path?.length) {
+        x.save(); x.lineCap = 'round'; x.lineJoin = 'round'; x.beginPath(); x.moveTo(X(pp.x), Z(pp.z));
+        for (const stop of path) x.lineTo(X(stop.x), Z(stop.z));
+        x.lineWidth = 9; x.strokeStyle = '#512e1c'; x.stroke();
+        x.lineWidth = 5; x.strokeStyle = '#ffe499'; x.stroke(); x.restore();
+      }
       if (mk) { x.save(); x.translate(X(mk.x), Z(mk.z)); x.rotate(Math.PI / 4); x.fillStyle = '#e9c668'; x.strokeStyle = '#2a1c12'; x.lineWidth = 2; x.fillRect(-7, -7, 14, 14); x.strokeRect(-7, -7, 14, 14); x.restore(); }
       for (const k in g.state.marks) { const mk = g.state.marks[k]; x.fillStyle = '#f4efe2'; x.strokeStyle = '#2a1c12'; x.lineWidth = 2; x.beginPath(); x.arc(X(mk.x), Z(mk.z), 5, 0, 6.3); x.fill(); x.stroke(); x.font = 'italic 13px Georgia'; x.fillStyle = '#2a1c12'; label(tr(mk.label), mk.x, mk.z, 18); }
       const wp = g.state.waypoint;
+      pin.hidden = !wp; pin.querySelector('b').textContent = wp ? distance(wp) : '';
       if (wp) { x.fillStyle = '#b9d2e2'; x.strokeStyle = '#16242e'; x.lineWidth = 2; x.beginPath(); x.moveTo(X(wp.x), Z(wp.z)); x.lineTo(X(wp.x) - 8, Z(wp.z) - 18); x.lineTo(X(wp.x) + 8, Z(wp.z) - 18); x.closePath(); x.fill(); x.stroke(); }
       const p = g.player; x.save(); x.translate(X(p.pos.x), Z(p.pos.z)); x.rotate(-p.yaw + Math.PI); x.scale(1.45, 1.45);
       x.fillStyle = '#8f2f24'; x.strokeStyle = '#fff'; x.lineWidth = 2; x.beginPath(); x.moveTo(0, -12); x.lineTo(8, 9); x.lineTo(0, 4); x.lineTo(-8, 9); x.closePath(); x.fill(); x.stroke(); x.restore();
+      scaleBar(x, vw, W, H);
       { // the compass: north is up the page
         const cx = W - 40, cy = 56; x.save(); x.globalAlpha = 0.8; x.strokeStyle = '#3a1c14'; x.lineWidth = 1.5; x.beginPath(); x.arc(cx, cy, 20, 0, 6.3); x.stroke();
         x.fillStyle = '#8f2f24'; x.beginPath(); x.moveTo(cx, cy - 28); x.lineTo(cx + 6, cy); x.lineTo(cx - 6, cy); x.closePath(); x.fill();
@@ -710,7 +752,7 @@ export class UI {
       const a = ev.target.closest('button'); if (!a) return; g.audio.play('ui');
       if (a.dataset.z === 'in') zoomAt(0.5, 0.5, 1 / 1.5); else if (a.dataset.z === 'out') zoomAt(0.5, 0.5, 1.5);
       else if (a.dataset.z === 'all') setView({ ...V });
-      else { const p = g.player.pos, w = V.w / 3.5, h = (w * V.h) / V.w; setView({ x0: p.x - w / 2, z0: p.z - h / 2, w, h }); }
+      else focus(pp);
     };
   }
   /** Appearance: how the grown Eirik looks. Choices live in state.look and lie over the look the story gives him. */

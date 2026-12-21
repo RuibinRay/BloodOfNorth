@@ -23,7 +23,7 @@ export class Minimap {
   /** Which chart covers (x, z), with its box and how far round him to show. */
   source(x, z) {
     const ui = this.ui, town = mainAt(x, z);
-    if (town) { const V = { x0: town.x - town.half, z0: town.z - town.half, w: town.half * 2, h: town.half * 2 }; return { key: 'town:' + town.id, V, get: () => (ui.townBase || {})[town.id], build: () => { (ui.townBase ||= {})[town.id] = ui.buildSeaMap(V); }, r: 60 }; }
+    if (town) { const V = { x0: town.x - town.half, z0: town.z - town.half, w: town.half * 2, h: town.half * 2 }; return { key: 'town:' + town.id, V, get: () => (ui.townBase || {})[town.id], build: () => { (ui.townBase ||= {})[town.id] = ui.buildSeaMap(V, town); }, r: 60 }; }
     if (Math.abs(x) < HALF && Math.abs(z) < HALF) return { key: 'valley', V: { x0: -HALF, z0: -HALF, w: HALF * 2, h: HALF * 2 }, get: () => ui.mapBase, build: () => { ui.mapBase = ui.buildMap(); }, r: 60 };
     const inBox = (V) => x >= V.x0 && x <= V.x0 + V.w && z >= V.z0 && z <= V.z0 + V.h;
     if (inBox(SEA_VIEW)) return { key: 'sea', V: SEA_VIEW, get: () => ui.seaBase, build: () => { ui.seaBase = ui.buildSeaMap(); }, r: 160 };

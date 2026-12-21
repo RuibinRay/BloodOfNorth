@@ -16,6 +16,12 @@ On the title screen choose **Guided campaign → Begin the story**. Eirik starts
 
 Walking reduces noise and slows sharp turns. Combat temporarily suspends the walking toggle. Crouching is quieter. Rebind controls in Settings.
 
+### Reading the map
+
+Press **M** and switch between the valley, home waters and the islands. A local map appears when you are in a town. Select **Where the quest leads** to frame the objective. A gold path shows a nearby walk that the route finder can make. The distance is measured straight to the marker. Close the map and hold **O** to walk when prompted.
+
+Click the map to set a personal waypoint. Select **Your waypoint** to see the destination or click near its flag to clear it. **◎** returns to Eirik's region. Scroll to zoom, drag to pan, and use the scale at the lower left to judge distance.
+
 ### Walking with a guide
 
 When **Hold O to walk** appears, hold the key to approach a person, activity or nearby destination. The minimap zooms toward the gold route and the camera gradually turns behind Eirik. Look around freely with the mouse. Ragnar slows down to walk with you on the way to the meadow. Followers such as Little Brokk adjust their pace as you move.
@@ -63,6 +69,8 @@ The campaign uses a browser-local checkpoint named `botn.save.campaign`. Open **
 6. Play the changed route in `npm run dev`. Check an uninterrupted approach, a death or reload, any alternate choice, the reward and the next chapter. Record confusing directions and missing interactions. Verify the original regular autosave still loads.
 
 ## What the tests establish
+
+- Run `node tools/motion.mjs` to check the four map views, waypoints, walking, adult arm flexion, axe timing and recovery with a sword, spear and maul. Add `--live` to check the published build in a temporary profile. The screenshots in `.playtest/` use a side camera to make foot contact and the weapon arc visible. Run `node --test tools/check/motion.test.mjs` for the gait, strike and map calculations.
 
 - Run `npm run series` for the whole campaign in one temporary browser profile. Each summary continues to a new page from the saved checkpoint. The test decodes each painting, visits each step with scene scripts enabled, tries dialogue and actions, then supplies missing quest events. It uses accelerated time and places Eirik at markers. It can bypass fights and travel. See [the chapter report](SERIES_RESULTS.md) for the steps it supplied. After a successful full run, use `node tools/series-report.mjs` to regenerate that report from `.playtest/series.json`. For a single section use its starting quest, for example `npm run series -- q_marsh`. Isolated sections use chapter jumps and write a separate file.
 - Run `npm run campaign -- --ice` to steer around the patrols, break the ice, retry, finish the climb, and test a separate checkpoint at the raven nest. The nest test reloads after the first log, searches the remaining two and feeds the chicks.
