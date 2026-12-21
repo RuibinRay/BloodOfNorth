@@ -4,12 +4,14 @@
 import * as THREE from 'three';
 import { fbm, noise2, smoothstep, lerp, nearPolyline } from '../core/util.js';
 import { GREAT, MAIN } from './layout.js';
+import { WALKS } from './island_paths.js';
 import { patch, TEX, hazeCull } from './geo.js';
 
 const C = 5, SEA = -13, DEEP = [58, 70, 76], SHORE = [0.8, 0.93];
 const ALL = [...GREAT, ...MAIN]; // the great islands, then the two stretches of mainland coast
 
 for (const s of ALL) {
+  s.walk = WALKS[s.id];
   s.ca = Math.cos(s.a || 0); s.sa = Math.sin(s.a || 0);
   s.half = s.half || Math.ceil((s.r * (s.k || 1) * 1.22) / C) * C; // half the side of its square patch
   s.n = (2 * s.half) / C; s.x0 = s.x - s.half; s.z0 = s.z - s.half;
@@ -48,6 +50,24 @@ function shelf(s, x, z, dx, dz, d, sh) {
   if (s.marsh) for (const r of s.roads || []) { const rd = nearPolyline(dx, dz, r, 6); if (rd < 6) top = Math.max(top, lerp(0.5, top, smoothstep(2.5, 6, rd))); } // causeways
   for (const f of s.flats || []) { const fd = Math.hypot(dx - f[0], dz - f[1]); if (fd < f[2]) top = lerp(f[3], top, smoothstep(f[2] * 0.62, f[2], fd)); }
   for (const c of s.cuts || []) if (c.late) cut(c); // a river keeps its bed through level ground
+  if (s.walk) {
+    // A level yard with a feathered edge, never a vertical step in the footpath.
+    const [u, v] = s.walk.path.at(-1);
+    top = lerp(s.walk.elevation, top, smoothstep(15, 32, Math.hypot(dx - u, dz - v)));
+    if (s.marsh) {
+      // Keep the pools below the raised walk and bank the start into the causeway.
+      const dist = nearPolyline(dx, dz, s.walk.path, 7);
+      if (dist < 7) top = lerp(Math.min(0.64, top), top, smoothstep(3, 7, dist));
+      // Wading pools connected by a narrow reed bed. Keep the causeway and
+      // the landing dry at either end, and keep the bottom above wading depth.
+      const pool = Math.min(Math.hypot((dx + 27) / 29, (dz + 134) / 17),
+        Math.hypot((dx + 66) / 24, (dz + 143) / 18),
+        Math.hypot((dx + 90) / 11, (dz + 135) / 12));
+      top = lerp(-0.62, top, smoothstep(0.64, 1.12, pool + 0.11 * noise2(dx * 0.12, dz * 0.12)));
+      const [a, b] = s.walk.path[0];
+      top = lerp(1.12, top, smoothstep(3, 13, Math.hypot(dx - a, dz - b)));
+    }
+  }
   const land = lerp(top, -2.2, smoothstep(s.r * sh[0], s.r * sh[1], d));
   return lerp(land, SEA, smoothstep(s.r * sh[1], s.r, d));
 }
@@ -72,6 +92,19 @@ export function realmAt(x, z) {
 export function greatAt(x, z, pad = 0) {
   for (const s of GREAT) if (Math.abs(x - s.x) < s.half + pad && Math.abs(z - s.z) < s.half + pad) return s;
   return null;
+}
+// At sea keep the wide chart. Switch to the detailed island map on approach.
+export function localChartAt(x, z) {
+  const town = mainAt(x, z);
+  if (town) return town;
+  const s = greatAt(x, z);
+  return s?.walk && realmAt(x, z) > -3 ? s : null;
+}
+
+export function clearWalk(s, dx, dz, margin) {
+  if (!s.walk) return true;
+  const path = s.walk.path, [u, v] = path.at(-1);
+  return Math.hypot(dx - u, dz - v) > 10 + margin && nearPolyline(dx, dz, path, margin) >= margin;
 }
 /** Which stretch of mainland coast (x, z) lies on, or null. */
 export function mainAt(x, z, pad = 0) {
@@ -138,7 +171,7 @@ function offTrack(s, dx, dz, width) {
 // Low plants can grow on level ground between buildings, right up to the worn edges.
 export function verge(s, x, z, width = 1.9) {
   const dx = x - s.x, dz = z - s.z;
-  return offTrack(s, dx, dz, width) && !s.fields?.some(f => inField(f, dx, dz, 0.2));
+  return offTrack(s, dx, dz, width) && clearWalk(s, dx, dz, width) && !s.fields?.some(f => inField(f, dx, dz, 0.2));
 }
 /** Paint rows of an island's ground for up to `ms` milliseconds; the picture goes to the screen once it is whole. */
 function paintIsle(job, ms) {
@@ -152,6 +185,19 @@ function paintIsle(job, ms) {
     if (s.ground === 'iron') mix(o, [150, 66, 44], smoothstep(0.72, 0.9, noise2(x * 0.016 - 3, z * 0.05 + 11) * 0.5 + 0.5) * 0.75); // ore stains the streams red
     for (const f of s.flats || []) { if (f[4]) continue; const fd = Math.hypot(dx - f[0], dz - f[1]); if (fd < f[2]) mix(o, P[5], (1 - smoothstep(f[2] * 0.35, f[2], fd)) * 0.55 * (0.6 + nn * 0.4)); }
     for (const f of s.fields || []) if (inField(f, dx, dz)) mix(o, (Math.floor((dx * Math.cos(f[4] || 0) - dz * Math.sin(f[4] || 0)) / 1.6) & 1) ? [182, 156, 74] : [168, 140, 62], 0.9); // barley, in rows
+    if (s.walk && !s.marsh) {
+      const [u, v] = s.walk.path.at(-1);
+      const yard = Math.hypot(dx - u, dz - v);
+      const dist = Math.min(nearPolyline(dx, dz, s.walk.path, 4), yard * 0.2);
+      if (dist < 4) {
+        const grit = noise2(x * 0.52, z * 0.52);
+        mix(o, P[5], (1 - smoothstep(1.1, 2.4 + nn, dist)) * (0.88 + 0.11 * grit));
+        if (yard < 14) {
+          const soot = s.id === 'skalloy' || s.id === 'jarnoy';
+          mix(o, soot ? [50, 38, 32] : [84, 70, 59], (1 - smoothstep(6, 14, yard)) * (0.26 + 0.2 * grit));
+        }
+      }
+    }
     for (const lane of s.lanes || []) {
       const rd = nearPolyline(dx, dz, lane, 2.4);
       if (rd < 2.4) mix(o, P[5], (1 - smoothstep(0.65, 1.6 + nn * 0.7, rd)) * 0.8);

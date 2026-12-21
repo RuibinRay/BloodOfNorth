@@ -9,7 +9,7 @@ import { portraitFor, portraitOf, itemArt, actArt, actArtAt, titleArt, parchment
 import { SECRETS } from '../data/act1_ch3.js';
 import { TREES, POINT_EVERY } from '../systems/skills.js';
 import { POI, ISLES, DISTRICT_LINE, GREAT, MAIN, PLACES } from '../world/layout.js';
-import { mainAt } from '../world/realm.js';
+import { localChartAt } from '../world/realm.js';
 import { icon, itemIcon, questIcon, ARTS } from './icons.js';
 import { SIZE, HALF } from '../world/terrain.js';
 import { paintChart, labeller, SEA_VIEW, REALM_VIEW, contains, frameRoute, mapRegion, scaleBar } from './chart.js';
@@ -584,7 +584,12 @@ export class UI {
   buildSeaMap(V = SEA_VIEW, town = null) { const H = 840, W = Math.round((H * V.w) / V.h); return paintChart(V, W, H, { boxes: this.g.world.boxes, town }); }
   render_map(body) {
     const g = this.g, open = g.state.stage === 'open' && g.story.open.built ? g.story.open : null;
-    const pp = g.player.pos, town = mainAt(pp.x, pp.z);
+    const pp = g.player.pos, town = localChartAt(pp.x, pp.z);
+    const walk = town?.walk, end = walk?.path.at(-1);
+    const sight = end && { x: town.x + end[0], z: town.z + end[1] };
+    // A wide chart selected at sea should not hide the local trails on landfall.
+    if (walk && this.lastMapArea !== town.id) this.mapPick = 'town';
+    this.lastMapArea = town?.id;
     const tname = tr(town && town.id === 'bjornstead' && g.state.quests.q_fifty ? 'Ravenhold' : town ? town.name : '');
     const here = mapRegion(pp, town), pick = this.mapPick && (this.mapPick !== 'town' || town) ? this.mapPick : here;
     const local = pick === 'town', realm = pick === 'realm', sea = pick !== 'valley';
@@ -611,6 +616,7 @@ export class UI {
         ${trk ? `<h4>${esc(T(trk.def.title))}</h4><p>${esc(g.fmt(trk.step.text))}</p>` : ''}
         ${mk ? `<button class="atlas-target" data-focus="goal"><i class="k-quest"></i>${esc(tr('Where the quest leads'))}<b>${distance(mk)}</b></button>` : ''}
         ${path?.length ? `<p class="trail-key">${esc(tr('Hold {0} to walk', g.input.label('trail')))}</p>` : ''}
+        ${local && sight ? `<button class="atlas-target" data-focus="sight"><i class="k-wp"></i>${g.state.flags['walk_' + town.id] ? '✓ ' : ''}${esc(tr(walk.name))}<b>${distance(sight)}</b></button>` : ''}
         <button class="atlas-target" data-focus="pin"><i class="k-wp"></i>${esc(tr('Your waypoint'))}<b></b></button>
         <div class="mapkey"><span><i class="k-you"></i>${esc(tr('You'))}</span>${open ? `<span><i class="k-horse"></i>${esc(tr('Your horse'))}</span><span><i class="k-boat"></i>${esc(tr('Your boat'))}</span>${sea ? `<span><i class="k-foe"></i>${esc(tr('A hostile sail'))}</span>` : ''}` : ''}</div>
         <p class="muted">${esc(tr('Scroll to zoom, drag to move'))} · ${esc(tr('click to set or clear a waypoint · north is up'))}</p>
@@ -639,6 +645,11 @@ export class UI {
     };
     const pin = body.querySelector('[data-focus="pin"]');
     pin.onclick = () => focus(g.state.waypoint);
+    if (local && sight) body.querySelector('[data-focus="sight"]').onclick = () => {
+      const wp = g.state.waypoint;
+      g.state.waypoint = wp && wp.x === sight.x && wp.z === sight.z ? null : sight;
+      g.audio.play('ui'); focus(sight);
+    };
     if (mk) body.querySelector('[data-focus="goal"]').onclick = () => focus(mk);
     const cv = body.querySelector('canvas'), x = cv.getContext('2d'), X = (v) => ((v - vw.x0) / vw.w) * W, Z = (v) => ((v - vw.z0) / vw.h) * H;
     let lab = null; // names are placed so that none lands on another (chart.js); the big ones first, and always
@@ -670,9 +681,21 @@ export class UI {
       if (this.parch && this.parch.complete && this.parch.naturalWidth) { x.save(); x.globalCompositeOperation = 'multiply'; x.globalAlpha = 0.32; x.drawImage(this.parch, 0, 0, W, H); x.restore(); } // the chart is drawn on vellum
       x.textAlign = 'center'; x.font = 'italic 18px Georgia'; x.lineWidth = 3;
       if (local) {
-        x.font = '600 22px Georgia'; x.fillStyle = '#3a1c14'; { const mid = PLACES[town.id].yard || PLACES[town.id].market || PLACES[town.id].h2 || PLACES[town.id].camp; label(up(tname), town.x + mid[0], town.z + mid[1] + 34, 0, true); }
+        const places = PLACES[town.id];
+        const mid = places.yard || places.market || places.h2 || places.camp || [0, town.half * 0.72];
+        x.font = '600 22px Georgia'; x.fillStyle = '#3a1c14';
+        label(up(tname), town.x + mid[0], town.z + mid[1] + 34, 0, true);
+        if (sight) {
+          x.font = '600 17px Georgia'; x.fillStyle = '#812c17';
+          x.beginPath(); x.arc(X(sight.x), Z(sight.z), 5, 0, 6.3); x.fill();
+          label(tr(walk.name), sight.x, sight.z, -21, true);
+        }
         x.font = 'italic 14px Georgia';
-        for (const [k, n] of Object.entries(TOWN_LABELS[town.id])) { const pt = PLACES[town.id][k]; x.fillStyle = '#2a1c12'; x.beginPath(); x.arc(X(town.x + pt[0]), Z(town.z + pt[1]), 3, 0, 6.3); x.fill(); label(tr(n), town.x + pt[0], town.z + pt[1]); }
+        for (const [key, name] of Object.entries(walk?.labels || TOWN_LABELS[town.id])) {
+          const [u, v] = places[key];
+          x.fillStyle = '#2a1c12'; x.beginPath(); x.arc(X(town.x + u), Z(town.z + v), 3, 0, 6.3); x.fill();
+          label(tr(name), town.x + u, town.z + v);
+        }
       } else if (!sea) {
         x.font = '600 30px Georgia'; x.fillStyle = '#3a1c14'; label(up(tr('Hrafnvik')), 8, 36, 0, true);
         x.font = 'italic 22px Georgia'; x.fillStyle = '#1e3a4c'; label(tr('Hrafnfjord'), 0, 240, 0, true);

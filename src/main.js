@@ -10,6 +10,8 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { loadSettings, saveSettings, hasSettings, writeSave, readSave } from './core/save.js';
 import { initMaterials, shared, cullHazed } from './world/geo.js';
 import { World } from './world/world.js';
+import { greatAt } from './world/realm.js';
+import { visitLandmark } from './world/island_paths.js';
 import { rideSwell, settle } from './world/float.js';
 import { Sky } from './world/sky.js';
 import { ContactShadows } from './world/contact.js';
@@ -356,6 +358,15 @@ class Game {
         this.wildlife.update(dt);
         this.ravens.update(dt);
         this.story.update(dt);
+        if (this.mode === 'play' && !this.ravens.eye && !this.player.dead) {
+          const { x, z } = this.player.pos;
+          const island = greatAt(x, z);
+          const reward = visitLandmark(this.state, island, x, z);
+          if (reward) {
+            this.ui.questBanner(I18N.tr('+{0} renown', reward), island.walk.name);
+            this.audio.play('chime');
+          }
+        }
         this.skills.update();
         this.cine.update(dt);
         this.playtest.update(dt);

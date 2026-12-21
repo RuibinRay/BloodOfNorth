@@ -117,6 +117,13 @@ export function paintChart(V, W, H, { valley = false, boxes = null, town = null 
   if (town) {
     const X = dx => (town.x + dx - V.x0) / px, Z = dz => (town.z + dz - V.z0) / pz;
     for (const r of town.roads || []) road(x, r, X, Z, 1.55 / px);
+    for (const r of town.lanes || []) road(x, r, X, Z, 0.91 / px);
+    if (town.walk) {
+      road(x, town.walk.path, X, Z, 2.3 / px);
+      x.save(); x.setLineDash([5, 4]); x.lineWidth = 1.6; x.strokeStyle = '#912f1a';
+      x.beginPath(); town.walk.path.forEach(([u, v], i) => x[i ? 'lineTo' : 'moveTo'](X(u), Z(v)));
+      x.stroke(); x.restore();
+    }
   }
   if (boxes) { // what stands on the land: buildings as dark footprints, long thin ones (walls, palisades, fences) as lines
     const X = (v) => ((v - V.x0) / V.w) * W, Z = (v) => ((v - V.z0) / V.h) * H, m = W / V.w;

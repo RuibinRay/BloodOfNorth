@@ -8,7 +8,7 @@ import { M, at, cyl, cone, tint, merge, patch, hazeRange } from './geo.js';
 import { ART } from '../data/art.js';
 import { heightAt, slopeAt, forestDensity, distToPaths, inField, riverX, HALF } from './terrain.js';
 import { VILLAGE, POI, ISLES, SEA_CLEAR, GREAT, MAIN, FIELDS } from './layout.js';
-import { realmClear, verge } from './realm.js';
+import { realmClear, verge, clearWalk } from './realm.js';
 
 function pineGeo() {
   const parts = [tint(at(cyl(0.1, 0.3, 10, 6), 0, 5, 0), 0x4a382a, 0.25, 1)];
@@ -401,6 +401,7 @@ export function scatterVegetation(scene, world, quality) {
   // (a third random stream, so nothing above moves)
   const R3 = rng(4471);
   for (const il of GREAT) {
+    const start = [ip.length, ib.length, ir.length];
     const span = il.r * (il.k || 1), nT = Math.round(span * il.forest * 2.4), nR = Math.round(span * 0.55);
     for (let i = 0, k = 0; i < nT * 6 && k < nT; i++) {
       const a = R3() * 6.28, d = Math.sqrt(R3()) * span, x = il.x + Math.cos(a) * d, z = il.z + Math.sin(a) * d, h = heightAt(x, z);
@@ -413,6 +414,13 @@ export function scatterVegetation(scene, world, quality) {
       const big = R3() < 0.18 || slopeAt(x, z) > 0.5, sc = big ? 1.2 + R3() * 2.2 : 0.3 + R3() * 0.6;
       ir.push({ x, z, y: h - sc * 0.2, sc, sx: 0.8 + R3() * 0.6, sy: 0.7 + R3() * 0.5, sz: 0.8 + R3() * 0.6, ry: R3() * 6.28, big: sc > 1.05 });
     }
+    // Prune after placement so clearing a trail doesn't reroll the surrounding forest.
+    [ip, ib, ir].forEach((list, j) => {
+      for (let i = list.length - 1; i >= start[j]; i--) {
+        const t = list[i];
+        if (!clearWalk(il, t.x - il.x, t.z - il.z, 3 + t.sc)) list.splice(i, 1);
+      }
+    });
   }
   // the mainland coast: woods where the story hunts and cuts timber, a thin scatter elsewhere (a fourth stream)
   const R4 = rng(9127);
@@ -459,6 +467,17 @@ export function scatterVegetation(scene, world, quality) {
     [-27, 75, 9, 11, 0.25], [-32, 42, 7, 9], [0, 39, 11, 10, 0.25], [-56, 23, 14, 13, 0.2],
     [18, 13, 10, 12], [-7, -13, 10, 10, 0.2], [-77, 65, 9, 11], [70, 92, 10, 12],
   ], (x, z) => verge(farm, x, z, 4.6) && Math.abs(z - farm.z - 58) > 2.5);
+  // Frame each site without planting across its entrance or its sight line.
+  const belts = {
+    jarnoy: [[-105, 32, 7, 7, 0.1], [-101, 67, 6, 7, 0.25], [-75, 38, 4, 6]],
+    solvik: [[-10, 39, 8, 9, 1], [4, 68, 7, 7, 0.86], [19, 51, 7, 10, 0.93], [-34, 78, 3, 5]],
+    svartoy: [[94, -144, 6, 6, 0.08], [119, -130, 5, 7, 0.05]],
+    myrholm: [[-105, -108, 5, 8, 0.9], [-76, -99, 6, 8, 0.75]],
+    skalloy: [[70, -56, 8, 9, 0.2], [108, -57, 5, 6, 0.12], [89, -75, 10, 8, 0.32]],
+  };
+  for (const il of GREAT) {
+    plantGrove(il.x, il.z, belts[il.id], (x, z) => verge(il, x, z, 3.4));
+  }
   instanced(pine, pineMat, ip, pineOpt);
   instanced(birch, birchNearMat, ib, birchOpt);
   instanced(rock, M.vc, ir, { hue: 0.05 });

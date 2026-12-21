@@ -15,6 +15,7 @@ import { buildAct6Places } from './act6_places.js';
 import { buildAct7Places } from './act7_places.js';
 import { buildEpiloguePlaces } from './epilogue_places.js';
 import { buildVillages } from './villages.js';
+import { buildIslandSites } from './island_sites.js';
 import { mainAt } from './realm.js';
 
 const CELL = 8;
@@ -293,6 +294,7 @@ export class World {
     Object.assign(this.main, buildEpiloguePlaces(ctx, this, scene)); // twelve years on: Ravenhold beyond its walls, Leif's house, the stones, Bjorn's mound under the old birch
 
     buildVillages(ctx, this, homeDock);
+    buildIslandSites(ctx, this);
     const stat = ctx.b.build({ still: 256 }); // every place's props, merged area by area
     scene.add(stat);
     this.staticGroup = stat;
