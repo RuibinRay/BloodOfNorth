@@ -71,12 +71,31 @@ const manualSteps = new Set(['q_axe.home', 'q_peddlers.chase', 'q_marsh.ground',
 // Only the approach is assisted. Cutting the boughs and placing them require interaction.
 const campStops = new Map([['boughs', 1.55], ['shelter', 1.55], ['food', 1.55], ['harvest', 1.55],
   ['wolf', 6.8], ['snare', 0.55], ['cook', 1.9], ['sleep', 1.55]]);
-const campStop = (g, tracked) => g.guided && tracked.id === 'q_white' && campStops.get(tracked.step.id);
+// A scripted event can be anything from opening a door to fighting a fleet.
+// Only offer the walk when a live interaction actually exists at the marker.
+function approach(g, tracked, marker) {
+  const { step, id } = tracked;
+  if (g.guided && id === 'q_white' && campStops.has(step.id)) return campStops.get(step.id);
+  if (g.npcs?.get(step.marker?.npc)?.mode === 'lead' && step.type === 'reach') return 2.6;
+  if (step.type === 'talk') return 1.65;
+  if (step.type === 'activity') return 1.25;
+  if (step.type === 'reach') return Math.max(0.85, (step.r || 0) - 0.6);
+  if (!g.guided || step.type !== 'event' || g.story?.stealthActive || g.player.float != null) return 0;
+  if (step.marker?.npc) {
+    const n = g.npcs.get(step.marker.npc);
+    if (n?.visible && !n.dead && n.talk) return 1.65;
+  }
+  const it = g.world.nearestInteractable(marker);
+  if (!it) return 0;
+  const at = it.pos ? it.pos() : it, gap = distance(at, marker);
+  // Stay inside the interaction radius regardless of the direction of arrival.
+  return gap < 1.5 && it.r - gap > 0.8 ? Math.min(1.65, it.r - gap - 0.45) : 0;
+}
 export function walkTarget(g, tracked, marker) {
   return marker && tracked && !manualQuests.has(tracked.id) && !manualSteps.has(tracked.id + '.' + tracked.step.id) &&
     g.settings.objectiveMarkers && !g.combat.active &&
     !g.player.riding && !g.player.frozen && !g.ravens.eye && g.mode === 'play' &&
-    (['talk', 'reach', 'activity'].includes(tracked.step.type) || campStop(g, tracked)) && distance(g.player.pos, marker) <= limit;
+    distance(g.player.pos, marker) <= limit && approach(g, tracked, marker) > 0;
 }
 
 export class Trail {
@@ -94,8 +113,7 @@ export class Trail {
       return this.stop();
     }
     const leader = g.npcs.get(step.marker?.npc)?.mode === 'lead';
-    const radius = campStop(g, tracked) || (leader ? 2.6 : step.type === 'talk' ? 1.65 : step.type === 'activity' ? 1.25 :
-      Math.max(0.85, (step.r || 0) - 0.6));
+    const radius = approach(g, tracked, mk);
     const gap = distance(p.pos, mk);
     if (!this.step) { this.step = step; this.stall = 0; this.age = 0; }
     if (gap <= radius + 0.13) {

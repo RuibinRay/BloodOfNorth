@@ -18,7 +18,7 @@ export class Quests {
     if (this.st[id]) return;
     const def = this.defs[id];
     this.st[id] = { status: 'active', step: 0, count: 0 };
-    this.game.ui.questBanner(def.kind === 'main' ? 'New Quest' : 'Side Quest', def.title);
+    this.game.ui.questBanner(def.kind === 'main' ? 'New Quest' : 'Side Quest', def.title, id);
     this.game.audio.play('chime');
     this.enter(id, false);
   }
@@ -79,14 +79,20 @@ export class Inventory {
   get data() { return this.game.state.inventory; }
   count(id) { return this.data[id] || 0; }
   has(id, n = 1) { return this.count(id) >= n; }
-  add(id, n = 1, quiet = false) {
-    if (this.game.guided && n > 0 && !this.has(id)) {
-      const active = this.game.quests.tracked().find(({ def }) => def.kind === 'main');
-      if (active) {
-        const finds = active.q.finds ||= [];
-        if (!finds.includes(id)) finds.push(id);
-      }
+  record(id, n) {
+    if (!this.game.guided || !n) return;
+    const active = this.game.quests.tracked().find(({ def }) => def.kind === 'main');
+    if (!active) return;
+    const q = active.q;
+    if (n > 0) {
+      const finds = q.finds ||= [];
+      if (!finds.includes(id)) finds.push(id);
     }
+    const totals = n > 0 ? (q.gained ||= {}) : (q.spent ||= {});
+    totals[id] = (totals[id] || 0) + Math.abs(n);
+  }
+  add(id, n = 1, quiet = false) {
+    this.record(id, n);
     this.data[id] = this.count(id) + n;
     if (!quiet) { this.game.ui.toast(`+${n} ${this.items[id]?.name ?? id}`); this.game.audio.play('pickup'); }
     this.game.events.emit('item', id, this.data[id]);
@@ -94,6 +100,7 @@ export class Inventory {
   remove(id, n = 1, quiet = false) {
     const have = this.count(id);
     if (have <= 0) return false;
+    this.record(id, -Math.min(n, have));
     this.data[id] = Math.max(0, have - n);
     if (!this.data[id]) delete this.data[id];
     if (!quiet) this.game.ui.toast(`−${Math.min(n, have)} ${this.items[id]?.name ?? id}`);

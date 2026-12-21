@@ -181,8 +181,12 @@ export class UI {
     s.innerHTML = speaker ? `<b>${esc(this.g.fmt(speaker))}${colon()}</b> ${esc(this.g.fmt(text))}` : esc(this.g.fmt(text));
     s.classList.toggle('narr', !speaker); s.classList.add('on'); this.subT = dur;
   }
-  questBanner(small, title) {
-    const b = this.e.banner; b.querySelector('small').textContent = this.g.fmt(small); b.querySelector('b').textContent = this.g.fmt(title);
+  questBanner(small, title, id) {
+    const b = this.e.banner, chapter = this.g.guided ? ORDER.indexOf(id) : -1;
+    b.classList.toggle('chapter', chapter >= 0);
+    b.style.backgroundImage = chapter >= 0 ? `linear-gradient(90deg,#110e09f5 0%,#110e09ce 48%,#110e0914),url("${chapterArt(id)}")` : '';
+    b.querySelector('small').textContent = chapter >= 0 ? tr('Chapter {0} / {1}', chapter + 1, ORDER.length) : this.g.fmt(small);
+    b.querySelector('b').textContent = this.g.fmt(title);
     b.classList.remove('on'); void b.offsetWidth; b.classList.add('on');
   }
   /** A blow is coming. red: it cannot be blocked (dodge it, or turn it with the ward). */
@@ -303,7 +307,14 @@ export class UI {
     this.bars.hungerWrap.classList.toggle('on', ch2);
     if (ch2) { this.bars.hunger.style.width = p.hunger + '%'; this.bars.hungerWrap.classList.toggle('low', p.hunger < 20); }
     this.bars.iceWrap.classList.toggle('on', ice);
-    if (ice) { const k = Math.min(1, g.story.ch2.strain); this.bars.ice.style.width = k * 100 + '%'; this.bars.iceWrap.classList.toggle('low', k > 0.6); }
+    if (ice) {
+      const k = Math.min(1, g.story.ch2.strain);
+      this.bars.ice.style.width = k * 100 + '%'; this.bars.iceWrap.classList.toggle('low', k > 0.6);
+      const advice = !p.crouch ? tr('Crouch with {0}', g.input.label('crouch')) : !p.moving ? tr('Keep moving') : tr('Crouched');
+      const label = this.bars.iceWrap.querySelector('span');
+      const text = tr('Ice strain') + ' · ' + Math.round(k * 100) + '% · ' + advice;
+      if (label.textContent !== text) label.textContent = text;
+    }
     const wardOn = !!p.adult && (p.ward > 0 || g.combat.active);
     this.bars.wardWrap.classList.toggle('on', wardOn);
     if (wardOn) { this.bars.ward.style.width = p.ward + '%'; this.bars.wardWrap.classList.toggle('ready', p.canGuard()); this.bars.wardWrap.classList.toggle('angry', !p.calm()); this.bars.wardWrap.classList.toggle('lit', p.breakT > 0); }
@@ -503,6 +514,11 @@ export class UI {
       const art = chapterArt(id), next = ORDER[index + 1];
       const npc = def.steps[step]?.marker?.npc, face = npc && portraitOf(npc);
       const hint = g.started && id === current && this.storyHint;
+      const changes = (ids, amounts, sign) => ids.map(item => {
+        const pic = itemArt(item, state && { state });
+        const count = amounts?.[item];
+        return `<span>${pic ? `<img src="${pic}" alt="">` : ''}${E(ITEMS[item]?.name || item)}${count ? ` <b>${sign}${count}</b>` : ''}</span>`;
+      }).join('');
       const article = body.querySelector('article');
       article.innerHTML = `<header style="background-image:linear-gradient(transparent 10%,rgba(12,9,6,.92)),url('${art}')">
         <small>${E('Chapter {0} / {1}', index + 1, ORDER.length)} · ${done(id) ? E('complete') : E('Step {0} / {1}', step + 1, def.steps.length)}</small>
@@ -514,15 +530,18 @@ export class UI {
         ${face ? `<img class="guide-face" src="${face}" alt="">` : ''}
         <ul class="steps">${def.steps.slice(0, step + 1).map((s, i) => `<li class="${i < step ? 'done' : 'cur'}">${fmt(s.text)}${i === step && s.count > 1 ? ` (${q?.count || 0} / ${s.count})` : ''}</li>`).join('')}</ul>
         ${hint ? `<p class="guide-hint">${fmt(hint)}</p>` : ''}
-        ${q?.finds?.length ? `<h4>${E('Found in this chapter')}</h4><div class="finds">${q.finds.map((item) => {
-          const pic = itemArt(item, state && { state });
-          return `<span>${pic ? `<img src="${pic}" alt="">` : ''}${E(ITEMS[item]?.name || item)}</span>`;
-        }).join('')}</div>` : ''}
-        ${done(id) ? `<h4>${next ? E('Next') + ' · ' + E(QUESTS[next].title) : E('The End')}</h4>` : ''}
+        ${q?.finds?.length ? `<h4>${E('Found in this chapter')}</h4><div class="finds">${changes(q.finds, q.gained, '+')}</div>` : ''}
+        ${q?.spent ? `<h4>${E('Used in this chapter')}</h4><div class="finds spent">${changes(Object.keys(q.spent), q.spent, '−')}</div>` : ''}
+        ${done(id) ? `<h4>${E('+{0} renown', def.xp || 0)}${next ? '' : ' · ' + E('The End')}</h4>` : ''}
+        ${done(id) && next && (done(next) || next === current) ? `<button class="next-page" data-page="${next}">
+          <img src="${chapterArt(next)}" alt=""><span>${E('Next')} · ${E(QUESTS[next].title)}</span><b>→</b>
+        </button>` : ''}
         ${done(id) ? '' : `<p class="muted">${E('Walk or jog with {0}. Hold {1} to sprint. Use {2} to interact.', g.input.label('pace'), g.input.label('sprint'), g.input.label('interact'))}
         ${E('Hold {0} to follow a nearby objective on foot. Release to stop.', g.input.label('trail'))}</p>`}
         ${g.started ? '' : `<p class="muted">${E('This campaign saves separately. Chapter jumps and manual copies use the regular autosave.')}</p>`}</div>`;
       article.scrollTop = 0;
+      const turn = article.querySelector('.next-page');
+      if (turn) turn.onclick = () => { show(next); focusCurrent(); };
       body.querySelectorAll('[data-chapter]').forEach((b) => b.setAttribute('aria-current', String(b.dataset.chapter === id)));
       body.querySelector('#follow-story').onclick = () => {
         if (id !== current) { show(current); focusCurrent(); }

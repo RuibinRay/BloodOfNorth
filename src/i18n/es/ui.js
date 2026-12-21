@@ -1,5 +1,8 @@
 // ui in Español. Keys are the English as the game writes it; see src/i18n/i18n.js.
 export default {
+  "Used in this chapter": "Usado en este capítulo",
+  "+{0} renown": "+{0} de renombre",
+  "Crouch with {0}": "Agáchate con {0}",
   "Walk to objective (hold)": "Caminar al objetivo (mantener)",
   "Hold {0} to walk": "Mantén {0} para caminar",
   "Hold {0} to follow a nearby objective on foot. Release to stop.": "Mantén {0} para ir a pie a un objetivo cercano. Suelta para detenerte.",

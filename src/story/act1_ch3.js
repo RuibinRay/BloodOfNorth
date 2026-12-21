@@ -36,6 +36,17 @@ export class Chapter3 {
   get S() { if (!this._S) { const V = this.V; this._S = ACT1_SPOTS((dx, dz) => [V.s.x + dx, V.s.z + dz], V.houses.barn.door); this._S.door = [V.hallDoor.x, V.hallDoor.z]; } return this._S; }
   /** Objective markers: the places of this chapter. */
   dyn(name) {
+    if (name === 'ch3nest' && this.g.guided && this.g.quests.at('q_hearth', 'grubs')) {
+      const p = this.g.player.pos;
+      let best = Infinity, goal = null;
+      this.S.logs.forEach(([x, z], i) => {
+        const gap = dist(p, x, z);
+        if (!this.st.quests.q_hearth.logs?.includes(i) && gap < best) {
+          best = gap; goal = { x, z, y: this.g.world.groundAt(x, z) + 0.9 };
+        }
+      });
+      if (goal) return goal;
+    }
     const S = this.S, k = { ch3nest: S.nest, ch3chop: S.chop, ch3door: S.door, ch3birch: S.birch, ch3lamb: this.lamb ? [this.lamb.pos.x, this.lamb.pos.z] : S.lamb }[name];
     return k ? { x: k[0], z: k[1], y: this.g.world.groundAt(k[0], k[1]) + 1.6 } : null;
   }
@@ -79,8 +90,14 @@ export class Chapter3 {
     g.scene.add(this.chicks);
 
     // interactables
-    S.logs.forEach(([x, z], i) => w.addInteractable({ id: 'grub' + i, x, z, r: 2, priority: 1, label: 'Turn over the log', enabled: () => g.quests.at('q_hearth', 'grubs') && !this['log' + i],
-      use: () => { this['log' + i] = true; g.player.h.play('pickup', 0.6); g.audio.play('thud', { vol: 0.4 }); g.ui.toast('A fat white grub'); g.quests.notify('event', 'grub'); } }));
+    S.logs.forEach(([x, z], i) => w.addInteractable({ id: 'grub' + i, x, z, r: 2, priority: 1, label: 'Turn over the log',
+      enabled: () => g.quests.at('q_hearth', 'grubs') && !this.st.quests.q_hearth.logs?.includes(i),
+      use: () => {
+        (this.st.quests.q_hearth.logs ||= []).push(i);
+        g.player.h.play('pickup', 0.6); g.audio.play('thud', { vol: 0.4 }); g.ui.toast('A fat white grub');
+        g.quests.notify('event', 'grub');
+        if (g.guided && g.quests.at('q_hearth', 'grubs')) g.autosave();
+      } }));
     w.addInteractable({ id: 'nestfeed', x: S.nest[0], z: S.nest[1], r: 2.4, priority: 1, label: 'Feed the chicks', enabled: () => g.quests.at('q_hearth', 'feed'), use: () => this.feedChicks() });
     w.addInteractable({ id: 'farmchop', x: S.chop[0], z: S.chop[1], r: 2.3, label: 'Split logs', enabled: () => g.quests.at('q_hearth', 'chop'), use: () => this.chop() });
     w.addInteractable({ id: 'hearth', x: S.door[0], z: S.door[1], r: 2.6, priority: 3, label: 'Hide the axe under the hearthstone', enabled: () => g.quests.at('q_hearth', 'hide'), use: () => this.hideAxe() });
@@ -364,7 +381,7 @@ export class Chapter3 {
     },
     'q_hearth.name'(r) { // loaded between arriving and naming: replay the moment
       this.season(false); this.placeChicks(false);
-      if (r) { this.posts(); this.npc('freydis').teleport(...this.S.nestPath[this.S.nestPath.length - 1], 2); this.g.player.teleport(this.S.nest[0] + 3, this.S.nest[1] + 2, -2); this.atNest = true; this.st.quests.q_hearth.step--; }
+      if (r) { this.posts(); this.npc('freydis').teleport(...this.S.nestPath[this.S.nestPath.length - 1], 2); this.g.player.teleport(this.S.nest[0] + 3, this.S.nest[1] + 2, -2); }
     },
     'q_hearth.grubs'(r) { this.season(false); this.placeChicks(false); if (r) { this.posts(); this.npc('freydis').teleport(...this.S.nestPath[this.S.nestPath.length - 1], 2); } this.npc('freydis').stop().face(...this.S.nest); this.hint('grubs'); },
     'q_hearth.feed'(r) { this.season(false); this.placeChicks(false); if (r) { this.posts(); this.npc('freydis').teleport(...this.S.nestPath[this.S.nestPath.length - 1], 2); } this.g.ui.hint('Press {interact} at the nest.'); },
@@ -449,10 +466,9 @@ export class Chapter3 {
     const f = this.npc('freydis');
     if (q.at('q_hearth', 'nest') && this.atNest && f.dist(p) < 6 && g.mode === 'play') {
       q.notify('reach', 'nest');
-      g.dialogue.start('nest', { npc: f, onEnd: () => q.notify('event', 'namedRavens') });
-    } else if (q.at('q_hearth', 'name') && g.mode === 'play' && !g.dialogue.active) { // safety net after a load
-      this.st.quests.q_hearth.step--; this.atNest = true;
     }
+    if (q.at('q_hearth', 'name') && g.mode === 'play' && !g.dialogue.active)
+      g.dialogue.start('nest', { npc: f, onEnd: () => q.notify('event', 'namedRavens') });
     const [bx, bz] = this.S.birch;
     if (q.at('q_wings', 'storm') && dist(p.pos, bx, bz) < 9) q.notify('reach', 'birch');
     if ((q.at('q_wings', 'storm') || q.at('q_wings', 'climb')) && g.mode === 'play' && this.t % 5.5 < dt) { g.fx.bolt(bx + (Math.random() - 0.5) * 120, g.world.groundAt(bx, bz) + 10, bz + (Math.random() - 0.5) * 120, 60); g.after(0.5 + Math.random(), () => g.audio.play('thunder', { vol: 0.4 })); }

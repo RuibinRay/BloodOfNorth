@@ -62,11 +62,13 @@ const GROUND_BUMP = `
 export function waterPatch(mat, sea = null) {
   mat.userData.ice = { value: 0 }; // 1: frozen over (the river in winter): no clear shallows, no foam
   if (sea) return seaPatch(mat, sea);
+  mat.userData.fracture = { value: new THREE.Vector3() };
   mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uFracture = mat.userData.fracture;
     sh.uniforms.uTime = shared.uTime; sh.uniforms.uFoam = { value: TEX.foam }; sh.uniforms.uIce = mat.userData.ice; sh.uniforms.uSeaDrift = shared.uSeaDrift;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vSeaXZ;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSeaXZ = (modelMatrix * vec4(transformed, 1.0)).xz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform float uIce;\nuniform sampler2D uFoam;\nuniform vec2 uSeaDrift;\nvarying vec2 vSeaXZ;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform float uIce;\nuniform vec3 uFracture;\nuniform sampler2D uFoam;\nuniform vec2 uSeaDrift;\nvarying vec2 vSeaXZ;')
       .replace('vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;', 'vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz + texture2D( normalMap, vNormalMapUv * 0.23 + vec2( 0.37, 0.11 ) ).xyz * 1.4 - 1.7;')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         float seaF = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 2.2);
@@ -74,7 +76,21 @@ export function waterPatch(mat, sea = null) {
         diffuseColor.a = mix(mix(0.58, 0.97, seaF), 0.96, uIce);
         vec2 seaXZ = vSeaXZ + uSeaDrift;
         float seaFm = texture2D(uFoam, seaXZ * 0.045 + vec2(uTime * 0.006, uTime * 0.004)).r * texture2D(uFoam, seaXZ * 0.013 - vec2(uTime * 0.003, 0.0)).r;
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.92, 0.94), smoothstep(0.32, 0.75, seaFm) * 0.55 * (1.0 - uIce));`);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.92, 0.94), smoothstep(0.32, 0.75, seaFm) * 0.55 * (1.0 - uIce));
+        if (uIce > 0.5) {
+          vec2 delta = vSeaXZ - uFracture.xy;
+          float r = length(delta), load = uFracture.z;
+          float frost = texture2D(uFoam, vSeaXZ * 0.075).r;
+          diffuseColor.rgb *= mix(vec3(0.43, 0.68, 0.86), vec3(0.88, 0.95, 1.), frost);
+          if (load > 0.04 && r < 4.) {
+            float bend = sin(r * 9.) * 0.09 + sin(r * 22.) * 0.042 + sin(r * 45.) * 0.022;
+            float angle = atan(delta.y, delta.x + 0.0001);
+            float gap = abs(sin(4.5 * angle + sin(angle * 3.) + bend * 4.)) * r;
+            float front = load * (2.5 + sin(5. * angle) * 0.7);
+            float crack = (1. - smoothstep(0.015, 0.08, gap)) * (1. - smoothstep(front, front + 0.22, r));
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.03,0.085,0.15), crack * smoothstep(0.04, 0.33, load));
+          }
+        }`);
   };
   mat.customProgramCacheKey = () => 'sea2';
   return mat;

@@ -48,7 +48,8 @@ export class Minimap {
     const cam = g.camera, d = cam.getWorldDirection(this._d || (this._d = cam.position.clone())), turn = -Math.PI / 2 - Math.atan2(d.z, d.x);
     const trk = g.quests.tracked()[0], mk = trk && g.settings.objectiveMarkers ? g.story.markerFor(trk.step) : null;
     // Close companions otherwise disappear under the player arrow. Ease out to the full chart on release.
-    const radius = mk && p.trail.step ? Math.min(src.r, Math.max(16, Math.hypot(mk.x - p.pos.x, mk.z - p.pos.z) * 1.35)) : src.r;
+    const stealth = g.guided && g.settings.objectiveMarkers && g.story.stealthActive && g.quests.isActive('q_ice');
+    const radius = stealth ? 39 : mk && p.trail.step ? Math.min(src.r, Math.max(16, Math.hypot(mk.x - p.pos.x, mk.z - p.pos.z) * 1.35)) : src.r;
     if (this.chart !== src.key) { this.chart = src.key; this.radius = src.r; }
     this.radius = damp(this.radius, radius, 4, elapsed);
     const s = R / this.radius; // pixels a metre
@@ -63,6 +64,16 @@ export class Minimap {
     const at = (wx, wz) => [(wx - p.pos.x) * s, (wz - p.pos.z) * s];
     const dot = (wx, wz, r, fill, line = '#2a1c12') => { const [a, b] = at(wx, wz); if (a * a + b * b > (R - 4) * (R - 4)) return; x.fillStyle = fill; x.strokeStyle = line; x.lineWidth = 1.5 * dpr; x.beginPath(); x.arc(a, b, r * dpr, 0, 6.2832); x.fill(); x.stroke(); };
     const open = g.state.stage === 'open' && g.story.open && g.story.open.built ? g.story.open : null;
+    // Show the direction each tracker is looking. Terrain can still hide Eirik.
+    if (stealth) for (const n of g.story.ch2.trackers) {
+      if (!n.visible || n.raider.state === 'busy') continue;
+      const [a, b] = at(n.pos.x, n.pos.z), facing = Math.PI / 2 - n.yaw;
+      if (a * a + b * b > R * R) continue;
+      x.beginPath(); x.moveTo(a, b); x.arc(a, b, n.sightRange(p) * s, facing - 1, facing + 1); x.closePath();
+      x.fillStyle = n.aware > 0.45 ? '#b720168c' : '#a4421e55'; x.fill();
+      x.strokeStyle = '#752711bc'; x.lineWidth = dpr; x.stroke();
+      dot(n.pos.x, n.pos.z, 3.5, n.aware >= 1 ? '#ff4532' : '#963a1e');
+    }
     if (open) for (const m of [open.mounts.horse, open.mounts.boat]) if (m && open.mounts.on !== m) dot(m.pos.x, m.pos.z, m.type === 'boat' ? 4 : 3.5, m.type === 'boat' ? '#f4efe2' : '#6a4426');
     if (g.companions && g.companions.present) for (const n of g.companions.present()) dot(n.pos.x, n.pos.z, 3.5, '#6fae6a');
     if (g.combat) for (const e of g.combat.alive()) dot(e.pos.x, e.pos.z, 3.5, '#c0392b');

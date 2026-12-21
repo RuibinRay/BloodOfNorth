@@ -33,9 +33,15 @@ The route search covers up to 80 metres and requires objective markers. It avoid
 5. When the wolf comes close, press **E** to give her a portion. The game saves here. Hold **O** to approach her hind leg, then press **E** to cut the wire. Move the mouse to control the camera yourself.
 6. Cook at the fire, then sleep at the shelter to open **Thin Ice**. The escape and ice crossing require manual steering.
 
+### Thin Ice and the raven nest
+
+1. Stay crouched and head east. The cones on the minimap show the trackers' field of view. There is room north of the patrols to circle around to the west bank.
+2. Keep moving across the river while crouched. Watch the cracks underfoot and the ice strain meter. Stopping or running increases strain. A fall costs warmth and returns you to the west bank for another try.
+3. Keep climbing east to reach the farmer. Continue from the summary to the farm. Later, follow Freydis to the fallen pine and name the ravens. Hold **O** to approach each marked log and use **E** to search. After three logs, return to the nest, feed the chicks and visit Old Hrefna.
+
 ## How chapters open
 
-The left page shows all eight parts of the story. Each mark represents one chapter. Select a chapter you reached to see its painting, revealed objectives and items found. **Back to current chapter** returns to your active page. The HUD shows the chapter and objective numbers. The Journal tab still lists side quests.
+The left page shows all eight parts of the story. Each mark represents one chapter. Select a chapter you reached to see its painting, revealed objectives and items gained or used. Earlier saves can show items without counts. Completed pages show renown and a link to the next unlocked page. Turning pages leaves your save alone. **Back to current chapter** returns to your active page. The HUD shows the chapter and objective numbers. The Journal tab still lists side quests.
 
 Follow the current objective and finish the required count. Most chapters follow immediately. At nine summaries, choose the continue button and click or press a key after the new scene loads. The ending after **The Last Lesson** offers the open world or the title screen.
 
@@ -51,12 +57,16 @@ The campaign uses a browser-local checkpoint named `botn.save.campaign`. Open **
 
 1. Read the relevant scene in [the story](story/THE_RISE_OF_THE_RAVEN_KING.md). Identify the player action, person or place, and any item actually given, spent or transformed.
 2. Add the ordered quest ID to `src/data/chapters.js` and its title, description, steps, event keys, counts, markers, renown and successor in the act data. Preserve IDs used by saved games. For a summary boundary also update the end screen and start method.
-3. Stage actors and interactions in `src/story/`. Handle restoration as well as first entry. Trigger quest events from actual interactions. Give items through the inventory system. The journal records newly acquired item types on the active chapter and the Inventory tab shows what is still carried.
+3. Stage actors and interactions in `src/story/`. Handle restoration as well as first entry. Trigger quest events from actual interactions. Use inventory add and remove methods so the journal records quantities against the active chapter. The Inventory tab shows what is still carried.
 4. Register chapter paintings, portraits and item art using the existing art manifest workflow. Localize new text in Spanish, Japanese and Simplified Chinese. Run `node tools/story-guide.mjs` to refresh the checklist.
 5. Run `npm ci`, `npm run build`, `npm run campaign` and `npm run check`. Chrome must be installed. Use `CHROME_PATH` for a custom location. For the final walk alone run `npm run campaign -- --hill`.
 6. Play the changed route in `npm run dev`. Check an uninterrupted approach, a death or reload, any alternate choice, the reward and the next chapter. Record confusing directions and missing interactions. Verify the original regular autosave still loads.
 
 ## What the tests establish
+
+- Run `npm run series` for the whole campaign in one temporary browser profile. Each summary continues to a new page from the saved checkpoint. The test decodes each painting, visits each step with scene scripts enabled, tries dialogue and actions, then supplies missing quest events. It uses accelerated time and places Eirik at markers. It can bypass fights and travel. See [the chapter report](SERIES_RESULTS.md) for the steps it supplied. After a successful full run, use `node tools/series-report.mjs` to regenerate that report from `.playtest/series.json`. For a single section use its starting quest, for example `npm run series -- q_marsh`. Isolated sections use chapter jumps and write a separate file.
+- Run `npm run campaign -- --ice` to steer around the patrols, break the ice, retry, finish the climb, and test a separate checkpoint at the raven nest. The nest test reloads after the first log, searches the remaining two and feeds the chicks.
+- After deployment, `npm run series -- --live` runs the same staged route on GitHub Pages in a fresh profile. It checks that the ending reopens, browses the saved journal and writes `.playtest/series-live.json`. The test driver runs locally and is excluded from the game build.
 
 - The campaign suite uses an isolated Chrome profile. It checks walking and sprinting, walks to the opening speakers and chopping block, performs the conversations and timed strikes, verifies a saved item and resumes on another page. It takes manual control, then follows Ragnar to the meadow. It also starts the last chapter at the gate and walks to the birch, interacts with Little Brokk and the raven, and waits through the finale.
 - Run `node --test tools/check/trail.test.mjs` for obstacle avoidance, interaction distance and manual control checks.

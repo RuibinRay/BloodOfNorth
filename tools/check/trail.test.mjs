@@ -54,3 +54,14 @@ test('manual control for danger, combat, hidden markers, non-walking tasks and t
   }
   g.settings.objectiveMarkers = false; assert.ok(!walkTarget(g, q, goal));
 });
+
+test('a guided event needs an enabled interaction at its marker and a safe approach', () => {
+  const g = { mode: 'play', guided: true, settings: { objectiveMarkers: true }, player: { pos: start },
+    combat: {}, ravens: {}, story: {}, world: { nearestInteractable: () => null } };
+  const q = { id: 'q_hearth', step: { id: 'grubs', type: 'event' } };
+  assert.ok(!walkTarget(g, q, goal));
+  g.world.nearestInteractable = () => ({ ...goal, r: 2 });
+  assert.ok(walkTarget(g, q, goal));
+  g.story.stealthActive = true; assert.ok(!walkTarget(g, q, goal));
+  g.story.stealthActive = false; g.guided = false; assert.ok(!walkTarget(g, q, goal));
+});

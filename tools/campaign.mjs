@@ -7,11 +7,13 @@ let browser;
 try {
   browser = await Browser.launch();
   const winter = ['winter', 'winterResume', 'emptyQuiver', 'hunt', 'harvest', 'rescue'];
+  const crossing = ['ice', 'nest', 'nestResume'];
   const visits = process.argv.includes('--hill') ? ['hill'] : process.argv.includes('--winter') ? winter :
-    ['opening', 'resume', 'jump', 'sequence', 'ending', 'hill', ...winter];
+    process.argv.includes('--ice') ? crossing :
+    ['opening', 'resume', 'jump', 'sequence', 'ending', 'hill', ...winter, ...crossing];
   for (const name of visits) {
     const { value, thrown } = await browser.run(server.resolvedUrls.local[0],
-      `(async () => (await import('/tools/check/campaign.js')).${name}())()`);
+      `(async () => (await import('/tools/check/campaign.js')).${name}())()`, 300000);
     if (thrown.length) throw new Error(thrown.join('\n'));
     console.log('ok', name, value);
   }

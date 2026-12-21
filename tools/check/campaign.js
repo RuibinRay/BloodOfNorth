@@ -3,6 +3,7 @@ import { ORDER } from '../../src/data/chapters.js';
 import { ART } from '../../src/data/art.js';
 import { readSave } from '../../src/core/save.js';
 import { rng } from '../../src/core/util.js';
+import { walkingPath } from '../../src/systems/trail.js';
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const assert = (ok, message) => { if (!ok) throw new Error(message); };
@@ -53,6 +54,7 @@ export async function opening() {
   assert(saved().quests.q_morning.step === 1, 'mother dialogue did not save');
   await speak('ragnar');
   assert(q.at('q_wood', 'chop'), 'father dialogue did not unlock chapter 2');
+  assert(el('#banner.chapter')?.style.backgroundImage.includes('url('), 'missing chapter painting');
   const block = await walkToMarker();
   await d.use();
   assert(g.mode === 'activity', 'woodcutting was not available, ' + block);
@@ -68,6 +70,7 @@ export async function opening() {
   await d.tap('KeyJ');
   el('[data-chapter="q_wood"]').click();
   assert(el('.finds img')?.src.endsWith('firewood.webp'), 'earned firewood missing');
+  assert(el('.next-page')?.dataset.page === 'q_hunt', 'missing next page');
   await wait(350); await snap('woodcutting');
   assert(!readSave('auto'), 'campaign touched ordinary autosave');
   return 'walk, sprint, two speakers, five logs, firewood, chapter 3';
@@ -147,6 +150,14 @@ export async function ending() {
     assert(el('.journey progress').value === ORDER.length, lang + ' bad progress');
   }
   await wait(300); await snap('campaign-end');
+  el('.roads button').click();
+  for (const [i, id] of ORDER.entries()) {
+    assert(el('.roads button[aria-current=true]').dataset.chapter === id, 'wrong page ' + id);
+    assert(document.querySelectorAll('.steps .done').length === q.defs[id].steps.length, 'incomplete page ' + id);
+    const next = el('.next-page');
+    assert(next?.dataset.page === ORDER[i + 1], 'bad link ' + id);
+    next?.click();
+  }
   play();
   assert(el('#tomenu') && !el('#next') && el('#sandbox'), 'final save must reopen the ending');
   return 'all chapters unlocked, four languages and final save';
@@ -220,6 +231,12 @@ export async function winterResume() {
   assert(g.interaction?.id === 'shelter', 'lean-to unreachable, ' + label);
   await d.use(); await d.run(4);
   assert(q.at('q_white', 'food') && !g.inventory.count('bough'), 'shelter did not use the boughs');
+  const log = saved().quests.q_white;
+  assert(log.gained.bough === 4 && log.spent.bough === 4, 'shelter materials');
+  await d.tap('KeyJ');
+  assert(el('.finds.spent')?.textContent.includes('−4'), 'missing spent boughs in journal');
+  el('.finds.spent').scrollIntoView({ block: 'center' });
+  await wait(350); await snap('winter-ledger');
   return 'resumed mid-gather, cut remaining trees and repaired the shelter';
 }
 
@@ -300,4 +317,77 @@ export async function rescue() {
   }
   assert(g.inventory.count('venison') === meat - 1 && g.player.hunger > 90 && q.isDone('q_white'), 'meal or chapter transition');
   return 'cut the snare, gained compassion, cooked, slept and opened Thin Ice';
+}
+
+// Take the northern route around the patrols, deliberately fall through, then retry.
+export async function ice() {
+  g.startAt('q_ice'); g.guided = true;
+  const p = g.player, ch = g.story.ch2;
+  const where = () => [p.pos.x, p.pos.z, p.warmth].map(Math.round).join(',');
+  let reload = false;
+  g.reloadCheckpoint = () => { reload = true; };
+  await d.run(21, 30);
+  assert(q.at('q_ice', 'flee') && p.crouch, 'wake up');
+  async function approach(x, z) {
+    const path = walkingPath(g.world, p.pos, { x, z }, 1.2);
+    assert(path, 'no route to ' + [x,z] + ' from ' + where());
+    key('KeyW', true);
+    for (const target of path) {
+      for (let i = 0; i < 700; i++) {
+        if (q.isDone('q_ice')) break;
+        const dx = target.x - p.pos.x, dz = target.z - p.pos.z;
+        if (Math.hypot(dx, dz) < .24) break;
+        assert(!reload && !g.story.failing && i < 699, 'stopped at ' + where() + ' aiming for ' + JSON.stringify(target));
+        p.cam.yaw = Math.atan2(dx, dz);
+        await d.run(.1, 30);
+      }
+    }
+    key('KeyW', false);
+  }
+  for (const [x, z] of [[-116,-133],[-80,-164],[-32,-170],[15,-170],[55,-155],[56,-122]]) await approach(x, z);
+  assert(q.at('q_ice', 'cross'), 'riverbank ' + where());
+  p.cam.yaw = Math.PI / 2; key('KeyW', true);
+  for (let i = 0; i < 100 && !g.world.onIce(p.pos.x, p.pos.z); i++) await d.run(.2, 30);
+  await d.run(2, 30); key('KeyW', false); await d.run(6.5, 30);
+  assert(ch.strain > .6 && el('#bar-ice span').textContent.includes('Keep moving'), 'missing warning ' + where() + ' ' + ch.strain);
+  g.draw(); await wait(350); await d.run(.2); g.draw(); await wait(220); await snap('ice-cracks');
+  const warmth = p.warmth;
+  await d.run(11, 30);
+  assert(p.pos.x < 61 && p.crouch && !p.frozen && p.warmth < warmth && !ch.strain, 'bank recovery ' + where());
+  p.cam.yaw = Math.PI / 2; key('KeyW', true);
+  for (let i = 0; i < 180 && q.at('q_ice', 'cross'); i++) await d.run(.2, 30);
+  key('KeyW', false);
+  assert(q.at('q_ice', 'climb'), 'east bank ' + where());
+  await approach(118, -122);
+  for (let i = 0; i < 200 && !el('#next'); i++) await d.run(1, 24);
+  assert(q.isDone('q_ice') && el('#next') && !reload, 'no rescue ' + where());
+  el('#next').click();
+  assert(reload && saved().quests.q_hearth.status === 'active', 'farm handoff');
+  return 'evaded patrols, fell through, crossed crouched and reached the farmer';
+}
+
+async function logAtNest(count) {
+  const label = await walkToMarker();
+  assert(g.interaction?.id.startsWith('grub'), 'log unreachable ' + label);
+  await d.use(); await d.run(1);
+  assert(new Set(saved().quests.q_hearth.logs).size === count, 'log count ' + count);
+}
+
+export async function nest() {
+  g.guided = true; d.jump('q_hearth', 'name'); await d.run(1);
+  assert(q.at('q_hearth', 'name') && g.mode === 'dialogue', 'restored naming dialogue');
+  await d.talkThrough(); await d.run(.5);
+  await logAtNest(1);
+  return 'named the ravens and searched the first log';
+}
+
+export async function nestResume() {
+  g.loadGame('campaign'); await d.run(1);
+  await logAtNest(2); await logAtNest(3);
+  assert(q.at('q_hearth', 'feed'), 'three logs');
+  const label = await walkToMarker();
+  assert(g.interaction?.id === 'nestfeed', 'nest unreachable ' + label);
+  await d.use(); await d.run(2);
+  assert(q.at('q_hearth', 'hrefna'), 'feeding the chicks');
+  return 'resumed at the next log and fed the chicks';
 }

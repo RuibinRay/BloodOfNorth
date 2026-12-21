@@ -1,5 +1,8 @@
 // ui in 日本語. Keys are the English as the game writes it; see src/i18n/i18n.js.
 export default {
+  "Used in this chapter": "この章で使った物",
+  "+{0} renown": "名声 +{0}",
+  "Crouch with {0}": "{0}でしゃがむ",
   "Walk to objective (hold)": "目標まで歩く（長押し）",
   "Hold {0} to walk": "{0}長押しで目標へ",
   "Hold {0} to follow a nearby objective on foot. Release to stop.": "{0}を長押しすると近くの目標へ歩き、離すと止まります。",

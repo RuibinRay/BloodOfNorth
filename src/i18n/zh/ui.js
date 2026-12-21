@@ -1,5 +1,8 @@
 // ui in 中文 (简体). Keys are the English as the game writes it; see src/i18n/i18n.js.
 export default {
+  "Used in this chapter": "本章消耗",
+  "+{0} renown": "声望 +{0}",
+  "Crouch with {0}": "按 {0} 蹲下",
   "Walk to objective (hold)": "走向目标（按住）",
   "Hold {0} to walk": "按住 {0} 走向目标",
   "Hold {0} to follow a nearby objective on foot. Release to stop.": "按住 {0} 步行前往附近的目标，松开即可停下。",

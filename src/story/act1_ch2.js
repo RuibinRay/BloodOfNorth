@@ -280,11 +280,17 @@ export class Chapter2 {
     const g = this.g, p = g.player;
     if (this.breaking) return;
     this.breaking = true; p.frozen = true; p.cam.shake = 0.5;
+    // Do not allow the chase to trigger a second, overlapping failure during the fade.
+    this.act.stealthActive = false;
     g.audio.play('split'); g.audio.play('splash'); g.fx.burst('splash', p.pos.x, p.pos.y + 0.1, p.pos.z, 26);
     g.ui.fade(true, 0.5).then(() => g.ui.card('The ice gives way', 'Black water. Then the bank, somehow.', 2.6)).then(() => {
-      p.warmth = Math.max(0, p.warmth - 45); p.teleport(BANK_W[0] + 3, BANK_W[1], Math.PI / 2); p.crouch = true; this.strain = 0;
+      p.warmth = Math.min(p.warmth, Math.max(12, p.warmth - 45));
+      p.teleport(BANK_W[0] + 3, BANK_W[1], Math.PI / 2); p.crouch = true; this.strain = 0;
       return g.ui.fade(false, 0.8);
-    }).then(() => { p.frozen = false; this.breaking = false; this.hint('ice'); });
+    }).then(() => {
+      p.frozen = false; this.breaking = false; this.act.stealthActive = !this.iceBark;
+      this.hint('ice');
+    });
   }
 
   /** Whoever reaches the ice first: Kettil goes out after the boy standing up, and the river takes him to the waist. */
@@ -460,7 +466,7 @@ export class Chapter2 {
 
     // warmth, hunger
     const climbing = q.at('q_ice', 'climb');
-    if (!this.ending) {
+    if (!this.ending && !this.breaking && !A.failing) {
       const nearFire = A.campFire.on && dist(p.pos, CAMP.x, CAMP.z) < 5.5;
       const rate = climbing ? 2.4 : q.isActive('q_ice') ? 0.34 : 0.22;
       if (nearFire) p.warmth = Math.min(100, p.warmth + 9 * dt);
@@ -500,6 +506,7 @@ export class Chapter2 {
       g.ui.setDetection(A.stealthActive ? aware : -1);
       if (aware > 0.3 && this.t % 1.1 < dt) g.audio.play('heart', { vol: clamp(aware, 0.3, 1) });
     }
+    if (A.failing) return;
     if (fleeing && dist(p.pos, BANK_W[0], BANK_W[1]) < 9) q.notify('reach', 'riverbank');
     if (crossing) {
       const on = g.world.onIce(p.pos.x, p.pos.z);
@@ -511,7 +518,8 @@ export class Chapter2 {
         for (const n of this.trackers) if (n.raider.state === 'chase' && Math.abs(n.pos.x - riverX(n.pos.z)) < 13) { n.raider.state = 'busy'; n.speed = 0; A.stealthActive = false; this.kettilThrough(n); }
       } else if (!on) this.strain = Math.max(0, this.strain - dt * 0.3);
       this.iceShown = on || this.strain > 0.03;
-      if (p.pos.x > riverX(p.pos.z) + 10.5) q.notify('reach', 'eastbank');
+      g.world.terrain.river.material.userData.fracture.value.set(p.pos.x, p.pos.z, on ? this.strain : 0);
+      if (!this.breaking && p.pos.x > riverX(p.pos.z) + 10.5) q.notify('reach', 'eastbank');
     }
     if (climbing && !this.ending) {
       this.dimK = damp(this.dimK, 0.5, 0.12, dt); g.ui.dim(this.dimK);
