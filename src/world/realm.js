@@ -82,7 +82,7 @@ export function mainAt(x, z, pad = 0) {
 export function realmClear(s, x, z) {
   const dx = x - s.x, dz = z - s.z;
   for (const f of s.flats || []) if (Math.hypot(dx - f[0], dz - f[1]) < f[2] * 0.95) return false;
-  for (const r of s.roads || []) if (nearPolyline(dx, dz, r, 5) < 5) return false;
+  if (!offTrack(s, dx, dz, 5)) return false;
   for (const f of s.fields || []) if (inField(f, dx, dz, 3)) return false;
   return true;
 }
@@ -128,6 +128,18 @@ function buildIsle(s) {
   return hazeCull(m); // an island's ground is not drawn once the haze has taken it
 }
 const waiting = [];
+
+function offTrack(s, dx, dz, width) {
+  for (const r of s.roads || []) if (nearPolyline(dx, dz, r, width) < width) return false;
+  for (const r of s.lanes || []) if (nearPolyline(dx, dz, r, width * 0.6) < width * 0.6) return false;
+  return true;
+}
+
+// Low plants can grow on level ground between buildings, right up to the worn edges.
+export function verge(s, x, z, width = 1.9) {
+  const dx = x - s.x, dz = z - s.z;
+  return offTrack(s, dx, dz, width) && !s.fields?.some(f => inField(f, dx, dz, 0.2));
+}
 /** Paint rows of an island's ground for up to `ms` milliseconds; the picture goes to the screen once it is whole. */
 function paintIsle(job, ms) {
   const { s, img, T, P } = job, d = img.data, px = (2 * s.half) / T, from = job.row, t0 = performance.now();
@@ -140,7 +152,17 @@ function paintIsle(job, ms) {
     if (s.ground === 'iron') mix(o, [150, 66, 44], smoothstep(0.72, 0.9, noise2(x * 0.016 - 3, z * 0.05 + 11) * 0.5 + 0.5) * 0.75); // ore stains the streams red
     for (const f of s.flats || []) { if (f[4]) continue; const fd = Math.hypot(dx - f[0], dz - f[1]); if (fd < f[2]) mix(o, P[5], (1 - smoothstep(f[2] * 0.35, f[2], fd)) * 0.55 * (0.6 + nn * 0.4)); }
     for (const f of s.fields || []) if (inField(f, dx, dz)) mix(o, (Math.floor((dx * Math.cos(f[4] || 0) - dz * Math.sin(f[4] || 0)) / 1.6) & 1) ? [182, 156, 74] : [168, 140, 62], 0.9); // barley, in rows
-    for (const r of s.roads || []) { const rd = nearPolyline(dx, dz, r, 4); if (rd < 4) mix(o, P[5], (1 - smoothstep(1.2, 4, rd)) * 0.85); }
+    for (const lane of s.lanes || []) {
+      const rd = nearPolyline(dx, dz, lane, 2.4);
+      if (rd < 2.4) mix(o, P[5], (1 - smoothstep(0.65, 1.6 + nn * 0.7, rd)) * 0.8);
+    }
+    for (const r of s.roads || []) {
+      const rd = nearPolyline(dx, dz, r, 4);
+      if (rd >= 4) continue;
+      const rut = 1 - smoothstep(0.1, 0.64, Math.abs(rd - 0.95));
+      mix(o, P[5], (1 - smoothstep(1.35, 2.65 + nn, rd)) * (0.68 + rut * 0.32));
+      if (rut > 0) mix(o, [76, 55, 38], rut * (0.18 + nn * 0.16));
+    }
     mix(o, P[3], 1 - smoothstep(0.3, s.marsh ? 0.5 : 1.6, h));                       // the shore
     mix(o, P[4], smoothstep(0.42, 0.85, sl));                                       // rock where it is steep
     mix(o, DEEP, smoothstep(-2.5, -8, h));                                          // every sea floor ends the same colour, so no island shows a seam

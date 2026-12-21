@@ -7,8 +7,8 @@ import { rng, noise2, clamp } from '../core/util.js';
 import { M, at, cyl, cone, tint, merge, patch, hazeRange } from './geo.js';
 import { ART } from '../data/art.js';
 import { heightAt, slopeAt, forestDensity, distToPaths, inField, riverX, HALF } from './terrain.js';
-import { VILLAGE, POI, ISLES, SEA_CLEAR, GREAT, MAIN } from './layout.js';
-import { realmClear } from './realm.js';
+import { VILLAGE, POI, ISLES, SEA_CLEAR, GREAT, MAIN, FIELDS } from './layout.js';
+import { realmClear, verge } from './realm.js';
 
 function pineGeo() {
   const parts = [tint(at(cyl(0.1, 0.3, 10, 6), 0, 5, 0), 0x4a382a, 0.25, 1)];
@@ -37,8 +37,9 @@ function pineNearGeo() {
 }
 /** A birch: a white barked trunk, a small core of leaf-covered masses, and sprays of twigs bursting outward from it
  *  in every direction, so that the crown's whole outline is leaves against the sky. */
-function birchNearGeo() {
-  const parts = [tint(strip(at(new THREE.CylinderGeometry(0.07, 0.16, 7, 6, 1, true), 0, 3.5, 0), 0.012, 0.238, 2), 0xffffff, 0.1, 3)];
+function birchNearGeo(crownOnly = false) {
+  const parts = [];
+  if (!crownOnly) parts.push(tint(strip(at(new THREE.CylinderGeometry(0.07, 0.16, 7, 6, 1, true), 0, 3.5, 0), 0.012, 0.238, 2), 0xffffff, 0.1, 3));
   const core = [[0, 6.3, 0, 1.3], [0.7, 5.6, 0.3, 1.0], [-0.6, 5.8, -0.4, 1.05], [0.15, 7.2, -0.2, 0.9]];
   core.forEach(([x, y, z, sc], i) => parts.push(tint(strip(at(new THREE.IcosahedronGeometry(1, 1), x, y, z, 0, i, 0, sc, sc * 0.85, sc), 0.262, 0.618), i % 2 ? 0xd2bc8e : 0xbea878, 0.3, i + 5)));
   const R = rng(77), m = new THREE.Matrix4(), q = new THREE.Quaternion(), roll = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), dir = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
@@ -62,7 +63,7 @@ function birchNearGeo() {
     dir.set(Math.cos(a), -0.35 - R() * 0.35, Math.sin(a)).normalize();
     spray(dir.x * 0.3, 5.0 + R() * 0.9, dir.z * 0.3, 2.4 + R() * 0.7, 40 + i);
   }
-  parts.push(tint(strip(at(new THREE.CylinderGeometry(0.03, 0.05, 2.2, 4, 1, true), 0.5, 5.0, 0.2, 0, 0, -0.7), 0.012, 0.238), 0xffffff, 0.1, 9));
+  if (!crownOnly) parts.push(tint(strip(at(new THREE.CylinderGeometry(0.03, 0.05, 2.2, 4, 1, true), 0.5, 5.0, 0.2, 0, 0, -0.7), 0.012, 0.238), 0xffffff, 0.1, 9));
   return merge(parts);
 }
 /** The same trees as seen from far off: the same height, spread and colours in a few flat-sided pieces. */
@@ -227,6 +228,22 @@ function pictured(url, sway, snow) {
   const p = { ready, mat: patch(new THREE.MeshLambertMaterial({ map, vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.42 }), { sway, snow, upNormal: true }) }; // both sides of a bough take the light alike
   PICTURED.set(url, p);
   return p;
+}
+// Fit the painted leaves to the old birch's two story-specific trunks.
+export function hillCrown(x, y, z, split) {
+  const pic = ART.world?.birch;
+  const mat = pic ? pictured(pic, 0.006, 0.7).mat : M.vcPlain;
+  const geo = pic ? birchNearGeo(true).translate(0, -6.2, 0) : tint(new THREE.IcosahedronGeometry(2.7, 1), 0x668643);
+  const color = geo.attributes.color;
+  for (let i = 0; i < color.count; i++) {
+    color.setX(i, color.getX(i) * (split ? 0.18 : 0.62));
+    color.setY(i, color.getY(i) * (split ? 0.88 : 1.32));
+  }
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.set(x, y + (split ? 4 : 7.6), z);
+  mesh.scale.setScalar(split ? 0.68 : 1.17); mesh.scale.y *= 0.78;
+  mesh.castShadow = mesh.receiveShadow = true;
+  return mesh;
 }
 let standGeo = null;
 /** Pines placed by hand (a story's grove): the forest's own tree, dressed as the forest draws it close to.
@@ -414,6 +431,34 @@ export function scatterVegetation(scene, world, quality) {
       ir.push({ x, z, y: h - sc * 0.2, sc, sx: 0.8 + R4() * 0.6, sy: 0.7 + R4() * 0.5, sz: 0.8 + R4() * 0.6, ry: R4() * 6.28, big: sc > 1.05 });
     }
   }
+  // Shelter belts, orchards and the hillside walk. Add after all wilderness rolls so
+  // neither a new stand nor a missing sapling moves the original forest.
+  const grove = rng(3386), farm = MAIN.find(il => il.id === 'bjornstead');
+  function plantGrove(ox, oz, stands, allowed) {
+    const placed = [];
+    for (const [dx, dz, count, radius, gold = 0.57] of stands) {
+      for (let i = 0, left = count; i < count * 6 && left; i++) {
+        const a = grove() * 6.28, r = i ? radius * Math.sqrt(grove()) : 0;
+        const x = ox + dx + Math.cos(a) * r, z = oz + dz + Math.sin(a) * r;
+        if (!allowed(x, z) || world.pointInBox(x, z, 2) || heightAt(x, z) < 0.94 || slopeAt(x, z) > 0.62) continue;
+        if (placed.some(t => Math.hypot(t.x - x, t.z - z) < 3.9)) continue;
+        const t = { x, z, y: heightAt(x, z) - 0.16, sc: 0.71 + grove() * 0.64, ry: grove() * 6.28 };
+        placed.push(t); (grove() < gold ? ib : ip).push(t); left--;
+      }
+    }
+  }
+  plantGrove(0, 0, [
+    [-44, 55, 6, 9], [-27, 48, 3, 5], [-17, 78, 2, 4], [-8, 91, 4, 7], [17, 69, 3, 6],
+    [18, 38, 3, 5], [-12, 32, 5, 8], [-28, 12, 6, 9, 0.25], [6, 24, 3, 5], [46, 29, 6, 10],
+    [27, 107, 8, 12, 0.3], [-30, 110, 10, 14, 0.3], [36, 128, 8, 11, 0.2], [-23, 129, 6, 9, 0.2],
+  ], (x, z) => distToPaths(x, z, 2.8) >= 2.8 && inField(x, z) === null && !(x < -14 && z > 64 && z < 74));
+  plantGrove(farm.x, farm.z, [
+    [-25, 105, 6, 8], [14, 110, 4, 6], [-17, 122, 1, 1, 1], [16, 134, 3, 5, 1], [-31, 139, 3, 5],
+    [-11, 161, 2, 3], [12, 159, 3, 5], [-11, 182, 3, 5], [13, 180, 2, 4], [30, 170, 5, 8],
+    [54, 130, 6, 10], [-54, 119, 8, 11], [-41, 88, 7, 9], [12, 76, 10, 13, 0.35],
+    [-27, 75, 9, 11, 0.25], [-32, 42, 7, 9], [0, 39, 11, 10, 0.25], [-56, 23, 14, 13, 0.2],
+    [18, 13, 10, 12], [-7, -13, 10, 10, 0.2], [-77, 65, 9, 11], [70, 92, 10, 12],
+  ], (x, z) => verge(farm, x, z, 4.6) && Math.abs(z - farm.z - 58) > 2.5);
   instanced(pine, pineMat, ip, pineOpt);
   instanced(birch, birchNearMat, ib, birchOpt);
   instanced(rock, M.vc, ir, { hue: 0.05 });
@@ -425,9 +470,31 @@ export function scatterVegetation(scene, world, quality) {
   // a few milliseconds at a time in the gaps between frames, each with its own dice (nothing above moves).
   const patches = [];
   if (plantsPic) {
+    // Sow on the contour of each ploughed field. Leave narrow harvesting aisles.
+    for (const f of FIELDS) {
+      const R = rng(805 + f.x), c = Math.cos(f.ry), sn = Math.sin(f.ry);
+      let k = 0;
+      for (let u = 0.5; u < f.w; u += 0.58) for (let v0 = 0.4; v0 < f.d; v0 += 0.45) {
+        if (u % 7 > 6.25 || R() < 0.06) continue;
+        const dx = u - f.w / 2 + R() * 0.12, dz = v0 - f.d / 2 + R() * 0.2;
+        const x = f.x + c * dx + sn * dz, z = f.z - sn * dx + c * dz;
+        if (distToPaths(x, z, 0.1) < 0.1) continue;
+        e.set(0, R() * 3, 0); v.set(x, heightAt(x, z) - 0.06, z);
+        s.set(0.78, 0.83 + R() * 0.3, 0.78);
+        m4.compose(v, q.setFromEuler(e), s).toArray(gm, k * 16);
+        col.setRGB(1.8 + R() * 0.4, 1.01, 0.37).toArray(gc, k * 3);
+        gk[k * 2] = 1 / 3; gk[k * 2 + 1] = 0.5; k++;
+      }
+      cellOf(grassG, grassMat, gm, gc, Array.from({ length: k }, (_, i) => i),
+        { cast: false, range: grassRange + 30, extra: { name: 'aCell', data: gk, size: 2 } });
+    }
+    patches.push({ x: 0, z: 61, half: 66, seed: 604, wood: 0.5, density: 0.37,
+      clear: (x, z) => distToPaths(x, z, 0.5) >= 0.5 && inField(x, z) === null });
+    patches.push({ x: farm.x, z: farm.z + 116, half: 98, seed: 605, wood: 0.5, density: 0.48,
+      clear: (x, z) => verge(farm, x, z) && noise2(x * 0.18, z * 0.18) > -0.52 });
     ISLES.forEach((il, i) => patches.push({ x: il.x, z: il.z, half: il.r, seed: 7000 + i, clear: (x, z) => clearOf(x, z), wood: il.bare ? 9 : 0.1 }));
-    GREAT.forEach((il, i) => patches.push({ x: il.x, z: il.z, half: il.half, seed: 7100 + i, clear: (x, z) => realmClear(il, x, z), wood: il.forest > 0.4 ? -0.25 : 0.1, marsh: !!il.marsh }));
-    MAIN.forEach((il, i) => patches.push({ x: il.x, z: il.z, half: il.half, seed: 7200 + i, clear: (x, z) => realmClear(il, x, z), wood: 0.1 }));
+    GREAT.forEach((il, i) => patches.push({ x: il.x, z: il.z, half: il.half, seed: 7100 + i, clear: (x, z) => verge(il, x, z), wood: il.forest > 0.4 ? -0.25 : 0.1, marsh: !!il.marsh }));
+    MAIN.forEach((il, i) => patches.push({ x: il.x, z: il.z, half: il.half, seed: 7200 + i, clear: (x, z) => verge(il, x, z), wood: 0.1 }));
   }
   const PER_M2 = quality === 'high' ? 0.18 : quality === 'low' ? 0.06 : 0.13;
   let growing = null;
@@ -444,7 +511,11 @@ export function scatterVegetation(scene, world, quality) {
   /** Scatter one piece's tufts for up to `ms` milliseconds; when all are placed, put them in cells and in the scene. */
   const grow = (P, ms) => {
     const t0 = performance.now();
-    if (!P.g) { const n = Math.round(4 * P.half * P.half * PER_M2); P.g = { R: rng(P.seed), n, i: 0, k: 0, m: new Float32Array(n * 16), c: new Float32Array(n * 3), cell: new Float32Array(n * 2), xz: new Float32Array(n * 2) }; }
+    if (!P.g) {
+      const density = P.density ? P.density * PER_M2 / 0.13 : PER_M2;
+      const n = Math.round(4 * P.half * P.half * density);
+      P.g = { R: rng(P.seed), n, i: 0, k: 0, m: new Float32Array(n * 16), c: new Float32Array(n * 3), cell: new Float32Array(n * 2), xz: new Float32Array(n * 2) };
+    }
     const G = P.g;
     for (; G.i < G.n && performance.now() - t0 < ms; G.i++) {
       const x = P.x + (G.R() - 0.5) * 2 * P.half, z = P.z + (G.R() - 0.5) * 2 * P.half, ry = G.R() * 6.28, sc = 0.95 + G.R() * 0.85, k = 0.8 + G.R() * 0.4, kg = G.R();
@@ -459,7 +530,7 @@ export function scatterVegetation(scene, world, quality) {
     }
     if (G.i < G.n) return false;
     const geo = plantGeo();
-    for (const idx of byCell(G.k, 40, (i) => [G.xz[i * 2], G.xz[i * 2 + 1]])) cellOf(geo, grassMat, G.m, G.c, idx, { cast: false, range: grassRange, extra: { name: 'aCell', data: G.cell, size: 2 } });
+    for (const idx of byCell(G.k, P.density ? 80 : 40, (i) => [G.xz[i * 2], G.xz[i * 2 + 1]])) cellOf(geo, grassMat, G.m, G.c, idx, { cast: false, range: grassRange, extra: { name: 'aCell', data: G.cell, size: 2 } });
     P.g = null; P.done = true; P.count = G.k;
     return true;
   };

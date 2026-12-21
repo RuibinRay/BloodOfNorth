@@ -4,10 +4,10 @@
 // its own meshes and its own colliders, and is switched on and off by the story (world.main.<place>.stages).
 import * as THREE from 'three';
 import { M, Builder, at, box, cyl, cone, sphere, tint, merge, patch } from './geo.js';
-import { standOfPines } from './vegetation.js';
+import { standOfPines, hillCrown } from './vegetation.js';
 import { heightAt } from './terrain.js';
 import * as P from './props.js';
-import { MAIN, place } from './layout.js';
+import { MAIN, NEST_LANE, place } from './layout.js';
 import { house, palisade, deck, ruin, stakes, pole, gate } from './realm_props.js';
 import { rng, noise2 } from '../core/util.js';
 
@@ -36,7 +36,21 @@ export function stall(ctx, x, z, ry, cloth, seed = 1) {
   const y = gy(x, z), r = rng(seed);
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const [px, pz] = P.toWorld(x, z, ry, sx * 1.3, sz * 0.8); ctx.b.add(at(cyl(0.05, 0.06, sz > 0 ? 2.3 : 1.9, 5), px, y + (sz > 0 ? 1.15 : 0.95), pz), M.timber); }
   ctx.b.add(at(box(2.7, 0.08, 1.0), x, y + 0.85, z, 0, ry, 0), M.plank);
-  ctx.b.add(tint(at(box(3.0, 0.05, 2.0), x, y + 2.12, z, 0.22, ry, 0), cloth, 0.12, seed), M.vcPlain);
+  // Raised front edge, striped canvas and a scalloped valance. Roof pitch follows
+  // the rise of the posts, with the goods supported by the slatted counter below.
+  const pitch = -Math.atan2(0.4, 1.6);
+  for (let i = 0; i < 9; i++) {
+    const u = (i - 4) / 3, shade = i % 2 ? 0xd8bf8c : cloth;
+    const [px, pz] = P.toWorld(x, z, ry, u, 0), [fx, fz] = P.toWorld(x, z, ry, u, 1.01);
+    ctx.b.add(tint(at(box(0.334, 0.045, 2.1), px, y + 2.12, pz, pitch, ry), shade, 0.1, seed + i), M.vcPlain);
+    ctx.b.add(tint(at(box(0.331, i % 2 ? 0.21 : 0.27, 0.04), fx, y + 2.25, fz, 0, ry), shade, 0.14, seed + i), M.vcPlain);
+  }
+  for (const k of [-1, 1]) {
+    const [px, pz] = P.toWorld(x, z, ry, k * 1.02, 0);
+    ctx.b.add(at(box(0.12, 1.04, 0.87), px, y + 0.3, pz, 0, ry), M.timber);
+  }
+  const [fx, fz] = P.toWorld(x, z, ry, 0, 0.43);
+  ctx.b.add(at(box(2.54, 0.55, 0.09), fx, y + 0.55, fz, 0, ry), M.plank);
   for (let i = 0; i < 6; i++) { const [px, pz] = P.toWorld(x, z, ry, -1.05 + i * 0.42, (r() - 0.5) * 0.4); ctx.b.add(tint(at(i % 2 ? sphere(0.11, 6, 5) : box(0.2, 0.16, 0.2), px, y + 0.99, pz, 0, r() * 3, 0), [0x7fb4c9, 0x9a3a2a, 0xd9c98a, 0x5a6a7a, 0xc9a24a, 0x6a8a4a][i], 0.1, i + seed), M.vcPlain); }
   ctx.addBox(x, z, 1.4, 0.55, ry, 1);
 }
@@ -83,7 +97,7 @@ export function ACT1_SPOTS(B, barnDoor) {
     fire: B(-2.5, 126.4), seat: B(0.6, 128.6), basket: B(-1.4, 129.2), signe: B(-4.8, 127.8), bjorn: B(-19, 127.5), freydis: B(6, 141),
     chop: B(-23, 130), pen: B(100, 34), lambPost: B(-8, 142), wake: B(4, 135), barrow: B(96, -24), axeStone: B(62, 48), tarn: B(-140, -50),
     hrefna: B(-70, 139.5), birch: B(-20, 10), hunters: B(178, 30), lamb: B(-142, 124),
-    nestPath: [B(6, 146), B(-6, 160), B(-28, 200), B(-58, 204), [nest[0] + 1.5, nest[1] + 1.2]],
+    nestPath: [B(6, 146), ...NEST_LANE.map(([x, z]) => B(x, z)), B(-58, 204), [nest[0] + 1.5, nest[1] + 1.2]],
   };
 }
 
@@ -146,15 +160,15 @@ function bjornstead(ctx, world, scene) {
   // the old birch on the hill behind the village. Act I: whole until the lightning finds it (birchWhole), then split
   // (birchSplit); from Act II on, split and still green, with the young yew grown up through the scorched stump (yew)
   const bi = W('birch'), by = gy(...bi);
-  st('birchSplit', true, (c) => {
+  st('birchSplit', true, (c, w, objs) => {
     for (const k of [-1, 1]) c.b.add(tint(at(cyl(0.14, 0.32, 3.8, 6), bi[0] + k * 0.3, by + 1.8, bi[1], 0, 0, -k * 0.17), 0x2a221c, 0.2, 6), M.vcPlain);
-    for (const [dx, dy, dz, sc] of [[-1.0, 3.7, 0.2, 1.4], [1.1, 4.0, -0.3, 1.5], [0.1, 4.9, 0.5, 1.2], [-0.3, 2.9, -0.9, 1.0], [1.6, 3.0, 0.8, 0.9]]) c.b.add(tint(at(new THREE.IcosahedronGeometry(1, 1), bi[0] + dx, by + dy, bi[1] + dz, 0, dx, 0, sc, sc * 0.8, sc), 0x2c4a2a, 0.3, 7), M.vcPlain);
+    objs.push(hillCrown(bi[0], by, bi[1], true));
     c.addCircle(bi[0], bi[1], 0.7, 4);
   });
   st('yew', true, (c) => { for (const [dx, dz, h] of [[0.05, -0.15, 2.4], [0.45, 0.3, 1.5], [-0.4, 0.25, 1.7]]) c.b.add(tint(at(cone(0.55, h, 6), bi[0] + dx, by + h / 2 + 0.2, bi[1] + dz), 0x1e3a26, 0.25, 12), M.vcPlain); }); // the young yew that has grown
-  st('birchWhole', false, (c) => {
+  st('birchWhole', false, (c, w, objs) => {
     c.b.add(tint(at(cyl(0.16, 0.34, 8.4, 7), bi[0], by + 4.1, bi[1]), 0xd9d5c8, 0.18, 8), M.vcPlain);
-    for (const [dx, dy, dz, sc] of [[0, 8.6, 0, 2.3], [-1.6, 7.2, 0.6, 1.7], [1.5, 7.4, -0.5, 1.8], [0.3, 6.2, 1.5, 1.4], [-0.4, 6.4, -1.5, 1.4]]) c.b.add(tint(at(new THREE.IcosahedronGeometry(1, 1), bi[0] + dx, by + dy, bi[1] + dz, 0, dx, 0, sc, sc * 0.85, sc), 0x6a8a3a, 0.3, 9), M.vcPlain);
+    objs.push(hillCrown(bi[0], by, bi[1], false));
     c.b.add(tint(at(cyl(0.05, 0.09, 3.2, 5), bi[0] + 1.3, by + 6.6, bi[1] + 0.2, 0, 0, -1.1), 0xd9d5c8, 0.18, 10), M.vcPlain); // the branch the ravens cling to
     c.addCircle(bi[0], bi[1], 0.6, 4);
   });

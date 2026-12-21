@@ -14,6 +14,7 @@ import { buildAct5Places } from './act5_places.js';
 import { buildAct6Places } from './act6_places.js';
 import { buildAct7Places } from './act7_places.js';
 import { buildEpiloguePlaces } from './epilogue_places.js';
+import { buildVillages } from './villages.js';
 import { mainAt } from './realm.js';
 
 const CELL = 8;
@@ -110,7 +111,8 @@ export class World {
   }
   groundAt(x, z) {
     let h = heightAt(x, z);
-    for (const p of this.platforms) if (Math.abs(x - p.x) < p.hw && z > p.z0 && z < p.z1 && p.y > h) h = p.y;
+    for (const p of this.platforms) if (Math.abs(x - p.x) < p.hw && z >= p.z0 && z <= p.z1)
+      h = Math.max(h, p.y + (p.slope || 0) * (z - p.z0));
     for (const d of this.decks) { // a ship's deck: { x, z, yaw, hw, hl, y }
       const dx = x - d.x, dz = z - d.z, s = Math.sin(d.yaw), c = Math.cos(d.yaw);
       if (Math.abs(dx * c - dz * s) < d.hw && Math.abs(dx * s + dz * c) < d.hl && d.y > h) h = d.y;
@@ -199,13 +201,14 @@ export class World {
     P.hayStack(ctx, 22, 2, 0.8);
 
     // shore: dock and beached boats
-    this.platforms.push(P.dock(ctx, POI.dock.x, 150, 22));
+    const homeDock = P.dock(ctx, POI.dock.x, 150, 22);
+    this.platforms.push(homeDock);
     for (const [bx, bz, ry, seed] of [[-7, 153.5, 0.5, 3], [17, 155, -0.7, 4]]) {
       const boat = P.makeShip({ L: 6.4, B: 1.7, D: 0.62, rise: 0.75, seed });
-      boat.position.set(bx, heightAt(bx, bz) + 0.02, bz); boat.rotation.set(0.05, ry, 0.12);
+      boat.position.set(bx, Math.max(-0.16, heightAt(bx, bz) + 0.02), bz); boat.rotation.set(0.015, ry, 0.035);
       scene.add(boat); this.addCircle(bx, bz, 1.3, 1);
     }
-    P.dryingRack(ctx, -2, 142, 1.2);
+    P.dryingRack(ctx, -1, 135, 1.2);
 
     // forest: father's camp, the target stump, the Raven Stone, the fishing rock
     P.fireRing(ctx, POI.camp.x, POI.camp.z, 0.6);
@@ -289,6 +292,7 @@ export class World {
     Object.assign(this.main, buildAct7Places(ctx, this, scene)); // the war: the chained line at sea, Svartøy's shore, the pens, the hall gate, the Thing at Gulen
     Object.assign(this.main, buildEpiloguePlaces(ctx, this, scene)); // twelve years on: Ravenhold beyond its walls, Leif's house, the stones, Bjorn's mound under the old birch
 
+    buildVillages(ctx, this, homeDock);
     const stat = ctx.b.build({ still: 256 }); // every place's props, merged area by area
     scene.add(stat);
     this.staticGroup = stat;

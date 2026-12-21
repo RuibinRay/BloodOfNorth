@@ -291,9 +291,10 @@ export function makeShip({ L = 21, B = 4.4, D = 1.55, rise = 2.5, sail = true, s
   // stem and stern posts
   for (const s of [-1, 1]) {
     const z0 = (s * L) / 2 * 0.985, y0 = rise * 0.96 + D * 0.5;
+    const scale = L > 10 ? 1 : L / 21;
+    const stem = (dy, dz) => new THREE.Vector3(0, y0 + dy * scale, z0 + s * dz * scale);
     const curve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0, y0 - 0.9, z0 - s * 0.5), new THREE.Vector3(0, y0, z0), new THREE.Vector3(0, y0 + 1.25, z0 + s * 0.42),
-      new THREE.Vector3(0, y0 + 2.1, z0 + s * 0.3), new THREE.Vector3(0, y0 + 2.45, z0 - s * 0.12),
+      stem(-0.9, -0.5), stem(0, 0), stem(1.25, 0.42), stem(2.1, 0.3), stem(2.45, -0.12),
     ]);
     const post = new THREE.TubeGeometry(curve, 14, L > 10 ? 0.15 : 0.07, 6), pu = post.attributes.uv;
     for (let i = 0; i < pu.count; i++) pu.setXY(i, pu.getX(i) * 5, pu.getY(i)); // the carving runs up the post
