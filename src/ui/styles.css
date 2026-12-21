@@ -291,6 +291,7 @@ details.chapters li img.thumb { width: 64px; height: 36px; object-fit: cover; ve
 .atlas { display: grid; grid-template-columns: minmax(0, 1fr) 34%; gap: 20px; align-items: start; }
 .atlas aside { border: 1px solid #7b5c3766; background: #e3cfaa94; box-shadow: 0 2px 10px #4a2c1126; }
 .atlas-art { width: 100%; height: clamp(74px, 14vh, 156px); object-fit: cover; object-position: 50% 38%; display: block; }
+.atlas-art[hidden] { display: none; }
 .atlas-notes { padding: 10px 16px; }
 .atlas .mapkey { margin-top: 6px; }
 @media (max-height: 700px) { .atlas-art { height: 72px; } }

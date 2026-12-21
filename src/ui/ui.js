@@ -604,7 +604,7 @@ export class UI {
       <div id="map-wrap" style="aspect-ratio:${W}/${H};width:min(100%,calc(max(320px,100vh - 245px) * ${(W / H).toFixed(3)}))"><canvas width="${W}" height="${H}"></canvas>
         <div class="mapctl"><button data-z="in" title="${esc(tr('Zoom in'))}">+</button><button data-z="out" title="${esc(tr('Zoom out'))}">−</button><button data-z="me" title="${esc(tr('Find me'))}">◎</button><button data-z="all" title="${esc(tr('The whole map'))}">⤢</button></div></div>
       <aside>
-        ${art ? `<img class="atlas-art" src="${art}" alt="">` : ''}
+        ${art ? '<img class="atlas-art" hidden alt="">' : ''}
         <div class="atlas-notes">
         <h3>${esc(title)}</h3>
         ${open && (realm || sea && !local) ? `<p class="muted">${esc(realm ? tr('The ten islands · {0} of {1} great islands found · the home waters are the box in the north', greatSeen, GREAT.length) : tr('The Whale Road · {0} of {1} islands found', found, named.length))}</p>` : ''}
@@ -615,6 +615,15 @@ export class UI {
         <div class="mapkey"><span><i class="k-you"></i>${esc(tr('You'))}</span>${open ? `<span><i class="k-horse"></i>${esc(tr('Your horse'))}</span><span><i class="k-boat"></i>${esc(tr('Your boat'))}</span>${sea ? `<span><i class="k-foe"></i>${esc(tr('A hostile sail'))}</span>` : ''}` : ''}</div>
         <p class="muted">${esc(tr('Scroll to zoom, drag to move'))} · ${esc(tr('click to set or clear a waypoint · north is up'))}</p>
         </div></aside></div>`;
+    if (art) {
+      const painting = body.querySelector('.atlas-art');
+      painting.onload = () => { painting.hidden = false; };
+      painting.onerror = () => {
+        painting.onerror = null;
+        if (painting.isConnected) painting.src = art + '?retry=1';
+      };
+      painting.src = art;
+    }
     body.querySelectorAll('.maptabs button').forEach((b) => { b.onclick = () => { this.mapPick = b.dataset.v; g.audio.play('ui'); this.render_map(body); }; });
     const up = (t) => (isCJK() ? t : t.toLocaleUpperCase(getLang())), spaced = (t) => t.split('').join(' ');
     // what part of the chart is shown: all of it, or a part zoomed into and moved about (kept for each map while the game runs)

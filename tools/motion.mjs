@@ -6,7 +6,15 @@ async function exercise(scene, prefix) {
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   const assert = (ok, reason) => { if (!ok) throw Error(reason); };
   const el = selector => document.querySelector(selector);
-  const snap = name => new Promise(done => { window.__snapDone = done; window.__snap(prefix + name); });
+  const snap = async name => {
+    if (name === 'atlas' || name === 'town') {
+      const art = el('.atlas-art');
+      for (let i = 0; i < 100 && (art.hidden || !art.naturalWidth); i++) await wait(100);
+      assert(!art.hidden && art.naturalWidth, 'missing map art ' + art.src);
+      await art.decode();
+    }
+    await new Promise(done => { window.__snapDone = done; window.__snap(prefix + name); });
+  };
   for (let i = 0; i < 400 && !window.__game?.debug; i++) await wait(100);
   const g = window.__game, d = g.debug, p = g.player;
   d.manual(true);
