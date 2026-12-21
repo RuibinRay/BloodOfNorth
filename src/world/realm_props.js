@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { M, at, box, cyl, cone, sphere, tri, tint, patch, doorLeaf, shieldGeo, bannerGeo } from './geo.js';
 import { heightAt } from './terrain.js';
 import * as P from './props.js';
+import { buildSeaCave } from './sea_cave.js';
 import { GREAT, place } from './layout.js';
 import { rng, noise2 } from '../core/util.js';
 
@@ -158,10 +159,7 @@ function solvik(ctx, world, scene) {
   // King Eystein's hall
   house(ctx, ...W('hall'), -0.3, 20, { wid: 7.6, ridge: 5.7, smoke: true }); P.runestone(ctx, ...W('hall', 12, 12), -0.2); P.bench(ctx, ...W('hall', -4, 9), -0.3);
   ruin(ctx, ...W('quay', 44, 40), 0.5); // the house whose people dig in the ashes
-  // the sea cave on the south shore
-  const c = W('cave'), cy = heightAt(c[0], c[1]);
-  for (const [dx, dz, sx, sy] of [[-3.4, 3, 1.1, 1.5], [3.4, 3.4, 1.2, 1.4], [0, 4.2, 2.3, 0.8]]) ctx.b.add(at(sphere(2.4, 8, 6), c[0] + dx, cy + (dx ? 1.2 : 3.6), c[1] + dz, 0, dx, 0, sx, sy, 1.2), M.stone);
-  world.addCircle(c[0] - 3.4, c[1] + 3, 2.2, 4); world.addCircle(c[0] + 3.4, c[1] + 3.4, 2.4, 4);
+  buildSeaCave(ctx, world, scene, ...W('cave'));
   return { ship };
 }
 function svartoy(ctx, world, scene) {

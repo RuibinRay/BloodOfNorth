@@ -1,4 +1,4 @@
-import { GREAT } from '../world/layout.js';
+import { GREAT, place } from '../world/layout.js';
 import { WALKS } from '../world/island_paths.js';
 
 // Jobs use the same local axes as each landmark. Positions are where Eirik
@@ -44,3 +44,18 @@ export const ISLAND_JOBS = Object.fromEntries(GREAT.map(s => {
     })),
   }];
 }));
+
+const cave = place('solvik', 'cave');
+ISLAND_JOBS.s_site_fogbell = {
+  kind: 'side', title: 'The Fog Bell', xp: 35,
+  desc: 'The sisters sail home tonight. A wave tore the bell from its beam. Without it they may miss the channel in the fog.',
+  site: { ...cave, island: 'solvik', cave: true, board: [cave.x - 2.6, cave.z + 3.3] },
+  steps: [
+    [-4.3, 16, 'Take the rope from the stranded skiff.'],
+    [-5.2, 26, 'Recover the bronze bell on the beach.'],
+    [5, 26, 'Hang the bell above the pier.'],
+    [5, 11, 'Pull the line to guide the sisters home.'],
+  ].map(([u, v, text], i) => ({
+    id: 'work' + i, text, type: 'event', key: 's_site_fogbell_' + i, marker: { pos: [cave.x + u, cave.z + v] },
+  })),
+};

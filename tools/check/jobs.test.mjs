@@ -30,7 +30,7 @@ for (const [id, job] of Object.entries(ISLAND_JOBS)) {
     }
     q.start(id);
     assert.ok(q.isDone(id));
-    assert.equal(game.state.xp, 25);
+    assert.equal(game.state.xp, id === 's_site_fogbell' ? 35 : 25);
     assert.equal(q.fieldList()[0].id, 'q_marsh');
     assert.deepEqual(game.state.quests.q_marsh, { status: 'active', step: 0, count: 0 });
   });

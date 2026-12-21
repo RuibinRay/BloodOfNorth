@@ -1,5 +1,12 @@
 // ui in Español. Keys are the English as the game writes it; see src/i18n/i18n.js.
 export default {
+  "The Fog Bell": "La campana de niebla",
+  "The sisters sail home tonight. A wave tore the bell from its beam. Without it they may miss the channel in the fog.": "Las hermanas vuelven esta noche. Una ola arrancó la campana de la viga. Sin ella, quizá no encuentren el canal en la niebla.",
+  "Take the rope from the stranded skiff.": "Recoge la cuerda del bote encallado.",
+  "Recover the bronze bell on the beach.": "Recupera la campana de bronce en la playa.",
+  "Hang the bell above the pier.": "Cuelga la campana sobre el muelle.",
+  "Pull the line to guide the sisters home.": "Tira de la cuerda para guiar a las hermanas a casa.",
+  "Ring the fog bell": "Tocar la campana de niebla",
   "The Last Shift": "El último turno",
   "Three miners came out of Red Iron Mine. Four went in. The foreman left a tally at the entrance.": "Cuatro mineros entraron en la Mina de hierro rojo. Salieron tres. El capataz dejó el registro en la entrada.",
   "Light the lamp inside the mine.": "Enciende la lámpara de la mina.",

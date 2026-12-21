@@ -16,7 +16,7 @@ async function check(resume, prefix) {
   if (resume) g.loadGame('slot1'); else g.startAt('q_marsh');
   await d.run(6); d.time(14);
   for (let i = 0; i < 30 && p.frozen; i++) { await wait(200); await d.run(0.35); }
-  const jobs = Object.entries(q.defs).filter(([, def]) => def.site);
+  const jobs = Object.entries(q.defs).filter(([, def]) => def.site && !def.site.cave);
   assert(jobs.length === 5, 'Expected five island jobs');
   const main = JSON.stringify(g.state.quests.q_marsh);
   const photo = async (name, from, to) => {

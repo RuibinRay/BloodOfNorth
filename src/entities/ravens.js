@@ -36,6 +36,9 @@ export class Ravens {
     if (this.taken && !this.sot) { g.events.emit('ravenReach'); return false; } // she is not there to answer
     this.eye = true; this.yaw = p.cam.yaw; this.pitch = 0.55; this.alt = 20; this.speed = 9;
     this.flier.position.set(p.pos.x, p.pos.y + 6, p.pos.z);
+    const cave = g.world.seaCave;
+    if (Math.abs(p.pos.x - cave.x) < 15 && p.pos.z > cave.z + 1 && p.pos.z < cave.z + 34)
+      this.flier.position.y = 21;
     if (this.sot) g.renderer.domElement.style.filter = 'grayscale(0.75) contrast(1.35) brightness(1.25)'; // his pictures are hard to read
     g.audio.play('raven'); g.ui.ravenHUD(true, this.names()[this.sot ? 1 : 0]);
     g.events.emit('ravenEye', true);
@@ -64,6 +67,14 @@ export class Ravens {
     const a = this.t * 0.9, br = this.eye ? 4.5 : 2.4, bh = this.eye ? 7 : 2.9;
     // Circle in the daylight at the shaft entrance while Eirik is underground.
     const mine = g.world.mine;
+    const cave = g.world.seaCave;
+    if (!this.eye && Math.abs(p.pos.x - cave.x) < 9 && p.pos.z > cave.z + 3 && p.pos.z < cave.z + 32) {
+      const mouth = cave.z + (p.pos.z > cave.z + 18 ? 36 : -2);
+      drift(b, cave.x + Math.cos(a) * br, 5, mouth + Math.sin(a) * br, 4);
+      drift(w, cave.x + Math.cos(a) * 3.6, 7, mouth - Math.sin(a) * 3.6, 4);
+      flap(b, 11); flap(w, 9);
+      return;
+    }
     if (!this.eye && p.pos.x < mine.x + 2 && p.pos.x > mine.x - 33 && Math.abs(p.pos.z - mine.z) < 6) {
       drift(b, mine.x + 5 + Math.cos(a) * br, mine.y + bh, mine.z + Math.sin(a) * br, 4);
       drift(w, mine.x + 6 + Math.cos(a) * 3.6, mine.y + 5.2, mine.z - Math.sin(a) * 3.6, 4);
@@ -104,7 +115,8 @@ export class Ravens {
     const ml = z < 640 ? mainAt(x, z) : null;
     if (ml) { x = clamp(x, ml.x - ml.half + 8, ml.x + ml.half - 8); z = Math.max(z, ml.z - ml.half + 8); } // over the mainland shore
     else { const lim = z > 640 ? 1960 : z > 322 ? 628 : 305; x = clamp(x, -lim, lim); z = clamp(z, -305, 3560); }
-    const y = damp(w.position.y, Math.max(g.world.groundAt(x, z), 0) + this.alt, 3, dt);
+    const overCave = Math.abs(x - cave.x) < 22 && z > cave.z - 5 && z < cave.z + 39;
+    const y = damp(w.position.y, Math.max(g.world.groundAt(x, z) + this.alt, overCave ? 21 : this.alt), 3, dt);
     w.position.set(x, y, z); w.rotation.set(0, this.yaw, -mv.x * 0.35);
     flap(w, this.speed > 12 ? 13 : 8);
     const c = g.camera, cp = Math.cos(this.pitch);

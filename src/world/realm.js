@@ -3,7 +3,7 @@
 // chapters set on it need. heightAt() in terrain.js asks realmAt() for anything outside the valley and the chart.
 import * as THREE from 'three';
 import { fbm, noise2, smoothstep, lerp, nearPolyline } from '../core/util.js';
-import { GREAT, MAIN } from './layout.js';
+import { GREAT, MAIN, PLACES } from './layout.js';
 import { WALKS } from './island_paths.js';
 import { patch, TEX, hazeCull } from './geo.js';
 
@@ -25,7 +25,16 @@ function rawAt(s, x, z) {
   const u = (ex * s.ca + ez * s.sa) / (s.k || 1), v = -ex * s.sa + ez * s.ca;
   let d = Math.hypot(u, v) * (1 + (s.wob ?? 0.2) * fbm(x * 0.0055 + s.x * 0.013, z * 0.0055 - s.z * 0.013, 3));
   for (const b of s.bays || []) { const bd = Math.hypot(dx - b[0], dz - b[1]); if (bd < b[2]) d = Math.max(d, s.r * (sh[0] + (1.07 - sh[0]) * (1 - bd / b[2]))); }
-  return offshore(s, x, z, dx, dz, d >= s.r ? SEA : shelf(s, x, z, dx, dz, d, sh));
+  const h = offshore(s, x, z, dx, dz, d >= s.r ? SEA : shelf(s, x, z, dx, dz, d, sh));
+  return s.id === 'solvik' ? caveFloor(dx, dz, h) : h;
+}
+function caveFloor(dx, dz, h) {
+  // Preserve the rescue clearing, then cut a tidal channel beside a dry shelf.
+  const u = dx - PLACES.solvik.cave[0], v = dz - PLACES.solvik.cave[1];
+  if (v <= 2 || v >= 42 || Math.abs(u) >= 20) return h;
+  const bed = lerp(0.76, -0.6, smoothstep(-5, 0, u));
+  const floor = lerp(2.2, bed, smoothstep(2, 12, v));
+  return lerp(floor, h, Math.max(smoothstep(10, 20, Math.abs(u)), smoothstep(32, 42, v)));
 }
 /** Skerries off the coast, and pools where the sea floor is set (a wreck a man can dive to). */
 function offshore(s, x, z, dx, dz, h) {
@@ -103,6 +112,8 @@ export function localChartAt(x, z) {
 }
 
 export function clearWalk(s, dx, dz, margin) {
+  if (s.id === 'solvik' && Math.abs(dx - PLACES.solvik.cave[0]) < 16 + margin &&
+    Math.abs(dz - PLACES.solvik.cave[1] - 16) < 21 + margin) return false;
   if (!s.walk) return true;
   const path = s.walk.path, [u, v] = path.at(-1);
   if (s.id === 'jarnoy' && dx > u - 39 - margin && dx < u && Math.abs(dz - v) < 10 + margin) return false;

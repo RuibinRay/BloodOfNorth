@@ -73,10 +73,14 @@ export class Quests {
    *  work changes the field HUD, compass and walking target. */
   fieldList() {
     const pos = this.game.player.pos;
-    const list = this.tracked().filter(({ def }) => !def.site || Math.hypot(def.site.x - pos.x, def.site.z - pos.z) < 48);
+    const list = this.tracked().filter(({ def }) => !def.site || (this.siteAvailable(def.site) &&
+      Math.hypot(def.site.x - pos.x, def.site.z - pos.z) < 48));
     const local = list.findIndex(t => t.def.site);
     if (local > 0) list.unshift(...list.splice(local, 1));
     return list;
+  }
+  siteAvailable(site) {
+    return !site.cave || !['eye', 'boy', 'cave'].includes(this.stepId('q_six'));
   }
 }
 

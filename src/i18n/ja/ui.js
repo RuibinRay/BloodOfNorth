@@ -1,5 +1,12 @@
 // ui in 日本語. Keys are the English as the game writes it; see src/i18n/i18n.js.
 export default {
+  "The Fog Bell": "霧鐘",
+  "The sisters sail home tonight. A wave tore the bell from its beam. Without it they may miss the channel in the fog.": "姉妹は今夜、船で帰ってくる。波が梁から鐘をさらっていった。鐘の音がなければ、霧の中で水路を見失うかもしれない。",
+  "Take the rope from the stranded skiff.": "座礁した小舟から綱を取る。",
+  "Recover the bronze bell on the beach.": "浜辺の青銅の鐘を拾う。",
+  "Hang the bell above the pier.": "桟橋の梁に鐘を掛ける。",
+  "Pull the line to guide the sisters home.": "綱を引いて姉妹の帰り道を知らせる。",
+  "Ring the fog bell": "霧鐘を鳴らす",
   "The Last Shift": "最後の交代",
   "Three miners came out of Red Iron Mine. Four went in. The foreman left a tally at the entrance.": "赤鉄鉱の坑道に入った鉱夫は四人。出てきたのは三人。坑口には親方が残した点呼板がある。",
   "Light the lamp inside the mine.": "坑内のランプに火をともす。",

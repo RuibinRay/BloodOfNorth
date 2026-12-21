@@ -1,5 +1,12 @@
 // ui in 中文 (简体). Keys are the English as the game writes it; see src/i18n/i18n.js.
 export default {
+  "The Fog Bell": "雾钟",
+  "The sisters sail home tonight. A wave tore the bell from its beam. Without it they may miss the channel in the fog.": "姐妹俩今夜返航。海浪把雾钟从横梁上打了下来。没了钟声，她们恐怕在雾中找不到航道。",
+  "Take the rope from the stranded skiff.": "从搁浅的小船上取下绳索。",
+  "Recover the bronze bell on the beach.": "在海滩上找回铜钟。",
+  "Hang the bell above the pier.": "把钟挂在栈桥上方。",
+  "Pull the line to guide the sisters home.": "拉绳敲钟，指引姐妹俩回家。",
+  "Ring the fog bell": "敲响雾钟",
   "The Last Shift": "最后一班",
   "Three miners came out of Red Iron Mine. Four went in. The foreman left a tally at the entrance.": "四名矿工下了赤铁矿，只有三人出来。工头把记工板留在了井口。",
   "Light the lamp inside the mine.": "点亮矿洞里的灯。",

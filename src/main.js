@@ -185,9 +185,9 @@ class Game {
   /** Put the frame on the screen: through the glow pass when it is on. */
   draw() {
     this.renderer.info.reset();
+    this.updateIslandJobs?.();
     rideSwell(this, this.frameDt || 1 / 60); // ships, and those aboard, ride the swell for this picture only (float.js)
     this.contacts.update(this);
-    this.updateIslandJobs?.();
     this.world.veg.update(this.camera, this.scene.fog.density); // only the trees, rocks and grass worth drawing from here
     cullHazed(this.camera, this.scene.fog.density);             // and no far island or far town the haze has taken
     if (this.settings.bloom !== false && this.settings.quality !== 'low' && this.composer) {

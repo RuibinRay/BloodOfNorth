@@ -119,6 +119,12 @@ export class AudioSys {
       case 'uiBack': this.tone({ freq: 340, type: 'triangle', dur: 0.08, gain: 0.1 * v }); break;
       case 'page': this.burst({ dur: 0.14, freq: 3000, q: 0.4, gain: 0.07 * v, sweep: 0.5 }); break;
       case 'pickup': this.tone({ freq: 660, type: 'triangle', dur: 0.12, gain: 0.14 * v }); this.tone({ freq: 880, type: 'triangle', dur: 0.16, gain: 0.12 * v, delay: 0.07 }); break;
+      case 'fogbell':
+        for (const [freq, gain, dur] of [[174,.26,4.2],[348,.14,3.6],[414,.1,2.7],[711,.065,1.7],[923,.04,1]]) {
+          this.tone({ freq, gain: gain*v, dur });
+          this.tone({ freq, gain: gain*v*.28, dur, delay: .43 });
+        }
+        break;
       case 'chime': [293.66, 392.0, 440.0, 587.33].forEach((f, i) => this.pluck(f, 0.16 * v, i * 0.13)); break;
       case 'questDone': [293.66, 349.23, 440.0, 587.33, 698.46].forEach((f, i) => this.pluck(f, 0.18 * v, i * 0.11)); break;
       case 'splash': this.burst({ dur: 0.35, freq: 1500, q: 0.4, gain: 0.3 * v, sweep: 0.3 }); break;

@@ -579,7 +579,8 @@ export class Player {
     let d = want;
     for (let s = 0.5; s <= want; s += 0.3) {
       const px = tx + dirX * s, py = ty + dirY * s, pz = tz + dirZ * s;
-      if ((py < 5.2 && g.world.pointInBox(px, pz, 0.3)) || g.world.mineCameraBlocked(px, py, pz)) {
+      if ((py < 5.2 && g.world.pointInBox(px, pz, 0.3)) || g.world.mineCameraBlocked(px, py, pz) ||
+          g.world.seaCave.blocksCamera(px, py, pz)) {
         d = Math.max(0.45, s - 0.45); break;
       }
     }
