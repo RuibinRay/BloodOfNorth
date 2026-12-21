@@ -9,7 +9,7 @@ const live = process.argv.includes('--live');
 const only = process.argv.slice(2).filter(a => a !== '--live');
 for (const id of only) if (!starts.includes(id)) throw Error('Choose a section from ' + starts.join(', '));
 // Run the driver inside the temporary page. No testing scripts are shipped with the game.
-const driver = live ? (await build({ configFile: BloodOfNorth/false, logLevel: 'error', build: {
+const driver = live ? (await build({ configFile: false, logLevel: 'error', build: {
   write: false, lib: { entry: 'tools/check/series.js', name: 'StoryTest', formats: ['iife'] },
 } }))[0].output[0].code : null;
 const server = live ? null : await createServer({ logLevel: 'silent', server: { host: '127.0.0.1', port: 5198, hmr: false, watch: null } });
