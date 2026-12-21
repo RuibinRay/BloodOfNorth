@@ -497,6 +497,10 @@ export class Player {
     else if (this.lock && this.isMelee() && !this.sprinting && this.dodgeT <= 0 && !(this.stepT > 0) && !(this.spinT > 0)) this.yaw = dampAngle(this.yaw, Math.atan2(this.lock.pos.x - this.pos.x, this.lock.pos.z - this.pos.z), 14, dt); // locked on: he keeps his front to the man, and moves round him
     else if (this.aiming || this.blocking) this.yaw = dampAngle(this.yaw, cam.yaw, 16, dt);
     else if (this.faceTarget) this.yaw = dampAngle(this.yaw, Math.atan2(this.faceTarget.x - this.pos.x, this.faceTarget.z - this.pos.z), 8, dt);
+    else if (!dm && this.cam.animal && this.cam.animal.pos.distanceTo(this.pos) < 2.5) {
+      const a = this.cam.animal.pos;
+      this.yaw = dampAngle(this.yaw, Math.atan2(a.x - this.pos.x, a.z - this.pos.z), 9, dt);
+    }
     else if (dm > 1e-4 && this.speed > 0.1 && this.dodgeT <= 0) {
       const want = Math.atan2(dx, dz), off = angleDiff(this.yaw, want);
       this.yaw = dampAngle(this.yaw, want, this.sprinting ? 7.5 : 13, dt); // quick on his feet at a jog, a wider turn at a run
@@ -532,7 +536,15 @@ export class Player {
       cam.yaw -= lk.dx; cam.pitch = clamp(cam.pitch + lk.dy, -0.42, 1.25);
       // Settle behind a guided walk. Looking around takes priority, without changing the route.
       cam.lookFree = lk.dx || lk.dy ? 2 : Math.max(0, (cam.lookFree || 0) - dt);
-      if (this.trail.step && this.moving && !cam.lookFree && !this.lock) {
+      if (this.trail.step?.id === 'snare' && this.trail.step.marker?.dyn === 'wolf') cam.animal = g.story.ch2.wolf;
+      if (cam.lookFree || this.lock || this.aiming || (!this.trail.step && this.moving) ||
+          (cam.animal && cam.animal.w.state !== 'eat')) cam.animal = null;
+      // Let the player see both Eirik and the snare at the end of the approach.
+      if (cam.animal && cam.animal.pos.distanceTo(this.pos) < 3.6) {
+        const a = cam.animal.pos;
+        cam.yaw = dampAngle(cam.yaw, Math.atan2(a.x - this.pos.x, a.z - this.pos.z) - 0.8, 3.8, dt);
+        cam.pitch = damp(cam.pitch, 0.47, 3.8, dt);
+      } else if (this.trail.step && this.moving && !cam.lookFree && !this.lock) {
         cam.yaw = dampAngle(cam.yaw, this.yaw, 2.6, dt);
         cam.pitch = damp(cam.pitch, 0.23, 1.5, dt);
       }
@@ -545,15 +557,19 @@ export class Player {
     }
     cam.aimK = damp(cam.aimK, this.aiming ? 1 : 0, 10, dt);
     const headY = this.pos.y + this.h.headHeight() + 0.12;
-    cam.target.x = damp(cam.target.x, this.pos.x, 22, dt);
-    cam.target.z = damp(cam.target.z, this.pos.z, 22, dt);
-    cam.target.y = damp(cam.target.y, headY, 12, dt);
+    const focus = cam.animal?.pos || this.pos;
+    const pair = cam.animal ? clamp((3.6 - focus.distanceTo(this.pos)) / 1.8, 0, 1) : 0;
+    cam.pair = damp(cam.pair || 0, pair, 5, dt);
+    cam.target.x = damp(cam.target.x, lerp(this.pos.x, focus.x, pair * 0.5), 22, dt);
+    cam.target.z = damp(cam.target.z, lerp(this.pos.z, focus.z, pair * 0.5), 22, dt);
+    cam.target.y = damp(cam.target.y, lerp(headY, focus.y + 0.62, pair), 12, dt);
     const cp = Math.cos(cam.pitch), dirX = -Math.sin(cam.yaw) * cp, dirY = Math.sin(cam.pitch), dirZ = -Math.cos(cam.yaw) * cp;
     cam.walkK = damp(cam.walkK || 0, this.walking && this.moving && !g.combat.active ? 1 : 0, 3.5, dt);
     const rX = -Math.cos(cam.yaw), rZ = Math.sin(cam.yaw), off = (0.55 * cam.aimK + 0.28 * cam.walkK * (1 - cam.aimK)) * this.camSide;
     const tx = cam.target.x + rX * off, ty = cam.target.y + 0.1 * cam.aimK, tz = cam.target.z + rZ * off;
     this.execT -= dt; this.exK = damp(this.exK, this.execT > 0 ? 1 : 0, 9, dt); cam.yaw += this.exK * 0.9 * dt; // a finishing blow: the camera comes in and swings round
-    const want = lerp(lerp(cam.maxDist + (g.combat.active && !this.riding ? 1.2 : -0.55 * cam.walkK), 2.5, this.exK), 1.75, cam.aimK);
+    const follow = lerp(cam.maxDist + (g.combat.active && !this.riding ? 1.2 : -0.55 * cam.walkK), 2.7, cam.pair);
+    const want = lerp(lerp(follow, 2.5, this.exK), 1.75, cam.aimK);
     let d = want;
     for (let s = 0.5; s <= want; s += 0.3) {
       if (ty + dirY * s < 5.2 && g.world.pointInBox(tx + dirX * s, tz + dirZ * s, 0.3)) { d = Math.max(0.45, s - 0.45); break; }

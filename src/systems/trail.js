@@ -69,8 +69,9 @@ export function walkingPath(world, start, goal, radius) {
 const manualQuests = new Set(['q_ashes', 'q_ice', 'q_taken', 'q_pens', 'q_blackshore']);
 const manualSteps = new Set(['q_axe.home', 'q_peddlers.chase', 'q_marsh.ground', 'q_ironwolf.out']);
 // Only the approach is assisted. Cutting the boughs and placing them require interaction.
-const campStops = new Set(['boughs', 'shelter', 'cook', 'sleep']);
-const campStop = (g, tracked) => g.guided && tracked.id === 'q_white' && campStops.has(tracked.step.id);
+const campStops = new Map([['boughs', 1.55], ['shelter', 1.55], ['food', 1.55], ['harvest', 1.55],
+  ['wolf', 6.8], ['snare', 0.55], ['cook', 1.9], ['sleep', 1.55]]);
+const campStop = (g, tracked) => g.guided && tracked.id === 'q_white' && campStops.get(tracked.step.id);
 export function walkTarget(g, tracked, marker) {
   return marker && tracked && !manualQuests.has(tracked.id) && !manualSteps.has(tracked.id + '.' + tracked.step.id) &&
     g.settings.objectiveMarkers && !g.combat.active &&
@@ -93,8 +94,8 @@ export class Trail {
       return this.stop();
     }
     const leader = g.npcs.get(step.marker?.npc)?.mode === 'lead';
-    const radius = leader ? 2.6 : campStop(g, tracked) ? 1.55 : step.type === 'talk' ? 1.65 : step.type === 'activity' ? 1.25 :
-      Math.max(0.85, (step.r || 0) - 0.6);
+    const radius = campStop(g, tracked) || (leader ? 2.6 : step.type === 'talk' ? 1.65 : step.type === 'activity' ? 1.25 :
+      Math.max(0.85, (step.r || 0) - 0.6));
     const gap = distance(p.pos, mk);
     if (!this.step) { this.step = step; this.stall = 0; this.age = 0; }
     if (gap <= radius + 0.13) {

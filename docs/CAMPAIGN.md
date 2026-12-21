@@ -26,7 +26,12 @@ The route search covers up to 80 metres and requires objective markers. It avoid
 
 ### The Long White
 
-Hold **O** to approach the nearest uncut young spruce. Press **E** to use the axe and collect a bough. Each cut saves your progress. After the fourth, follow the diamond back to the lean-to and press **E** to lay the boughs over it. Look for deer tracks by the old birch. Eirik's own bootprints disappear after 30 seconds of play.
+1. Hold **O** to approach the nearest uncut young spruce. Press **E** to use the axe and collect a bough. Each cut saves your progress. After the fourth, follow the diamond back to the lean-to and press **E** to lay the boughs over it.
+2. Hold **O** to walk to the tracks by the old birch. The guide stops outside the clearing. Hold **Q** to see the deer tracks glow. Eirik's own bootprints disappear after 30 seconds of play.
+3. Crouch with **C**, draw the bow with **2**, hold the right mouse button to aim, then click the left button to shoot. Walk over missed arrows to recover them. If you run out, return to the lean-to and press **E** to collect six more.
+4. Press **C** again to stand before using **O**. Walk to the fallen deer and press **E** to harvest it. Return to the fire with the venison.
+5. When the wolf comes close, press **E** to give her a portion. The game saves here. Hold **O** to approach her hind leg, then press **E** to cut the wire. Move the mouse to control the camera yourself.
+6. Cook at the fire, then sleep at the shelter to open **Thin Ice**. The escape and ice crossing require manual steering.
 
 ## How chapters open
 
@@ -34,7 +39,7 @@ The left page shows all eight parts of the story. Each mark represents one chapt
 
 Follow the current objective and finish the required count. Most chapters follow immediately. At nine summaries, choose the continue button and click or press a key after the new scene loads. The ending after **The Last Lesson** offers the open world or the title screen.
 
-The [full playtest checklist](CAMPAIGN_CHECKLIST.md) gives all 371 steps in order, including spoilers. It is generated from the live quest definitions. A checked box in a player's copy records that player's own test.
+The [full playtest checklist](CAMPAIGN_CHECKLIST.md) gives all 372 steps in order, including spoilers. It is generated from the live quest definitions. A checked box in a player's copy records that player's own test.
 
 ## Progress and replay
 
@@ -55,6 +60,7 @@ The campaign uses a browser-local checkpoint named `botn.save.campaign`. Open **
 
 - The campaign suite uses an isolated Chrome profile. It checks walking and sprinting, walks to the opening speakers and chopping block, performs the conversations and timed strikes, verifies a saved item and resumes on another page. It takes manual control, then follows Ragnar to the meadow. It also starts the last chapter at the gate and walks to the birch, interacts with Little Brokk and the raven, and waits through the finale.
 - Run `node --test tools/check/trail.test.mjs` for obstacle avoidance, interaction distance and manual control checks.
-- Run `node tools/campaign.mjs --winter` for a focused check of snow prints, four guided approaches, a checkpoint reload after two cuts and the shelter repair. This is also part of the campaign suite.
+- Run `node tools/campaign.mjs --winter` for the route from waking at camp through opening Thin Ice. It reloads after two cuts, the hunt and feeding the wolf, and checks the empty-quiver fallback by emptying the inventory at the shelter. The test uses scripted bow aim and normal arrow physics.
+- Run `node --test tools/check/winter-save.test.mjs` to check the conversion of earlier saves. The old wolf step did not record a feeding flag, so a manual save at that step with two portions of venison is treated as already fed.
 - A separate pass sends the expected events to the quest system and checks each step, count, checkpoint, summary button and ending. It replaces scene setup, cutscenes and actual page reloads during this pass. This checks ordering and state transitions. It cannot establish that every corresponding action works in the world.
 - The existing check suite opens each chapter, checks performance budgets and translations, and runs selected companion and shield-wall battles. A continuous player run remains the way to verify all routes, balance and story pacing.

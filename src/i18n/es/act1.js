@@ -1,5 +1,7 @@
 // act1 in Español. Keys are the English as the game writes it; see src/i18n/i18n.js.
 export default {
+  "Refill quiver": "Rellenar el carcaj",
+  "Out of arrows. Return to the lean-to and press {interact} to refill your quiver.": "Te has quedado sin flechas. Vuelve al refugio y pulsa {interact} para rellenar el carcaj.",
   "Firewood": "Leña",
   "Split birch and pine. Enough of this is the difference between a hard winter and a last one.": "Abedul y pino partidos. Tener bastante es la diferencia entre un invierno duro y el último.",
   "Resource": "Recurso",

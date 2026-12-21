@@ -1,5 +1,7 @@
 // act1 in 中文 (简体). Keys are the English as the game writes it; see src/i18n/i18n.js.
 export default {
+  "Refill quiver": "补充箭矢",
+  "Out of arrows. Return to the lean-to and press {interact} to refill your quiver.": "箭用完了。返回棚屋，按 {interact} 补充箭矢。",
   "Firewood": "柴火",
   "Split birch and pine. Enough of this is the difference between a hard winter and a last one.": "劈开的桦木和松木。这东西够不够，决定了是熬过一个难熬的冬天，还是熬不过去。",
   "Resource": "资源",

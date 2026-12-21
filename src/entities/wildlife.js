@@ -17,10 +17,15 @@ function pivoted(parts, px, py, pz) { const grp = new THREE.Group(); grp.positio
 /** Life in an animal that nothing else has to drive: its head nods with its stride and looks about a little when it
  *  stands, and its tail swings. Read when the animal is drawn. */
 function alive(g, head, tail, o = {}) {
-  const seed = Math.random() * 6.283, legs = g.userData.legs;
+  const seed = Math.random() * 6.283, legs = g.userData.legs, headY = head?.position.y;
   const tick = () => {
     const t = now(), stride = legs && legs[0] ? legs[0].rotation.x : 0, going = Math.min(1, Math.abs(stride) * 2.5);
     if (head) { head.rotation.x = Math.abs(stride) * (o.nod ?? 0.16) + Math.sin(t * 0.5 + seed) * 0.035 * (1 - going); head.rotation.y = Math.sin(t * 0.23 + seed * 2) * (o.look ?? 0.22) * (1 - going); }
+    if (head && g.userData.feeding) {
+      head.rotation.x = 1.35 + Math.sin(t * 5) * 0.08;
+      head.rotation.y *= 0.28;
+      head.position.y = headY - 0.11 + Math.sin(t * 5) * 0.02;
+    } else if (head) head.position.y = headY;
     if (tail) { tail.rotation.y = Math.sin(t * (o.wag ?? 2.2) + seed) * (o.swing ?? 0.3) * (1 - going * 0.6); tail.rotation.x = -going * (o.lift ?? 0.35); }
   };
   (head || tail).children[0].onBeforeRender = tick;

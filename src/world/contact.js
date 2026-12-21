@@ -24,6 +24,11 @@ export class ContactShadows {
   update(g) {
     this.batch.count = 0;
     this.place(g, g.player);
+    const wolf = g.story?.ch2?.wolf;
+    if (wolf && wolf.pos.distanceToSquared(g.camera.position) < 24 * 24) {
+      const { x, z } = wolf.pos, ground = this.surface(g.world, x, z, wolf.yaw);
+      if (ground) this.stamp(ground, x, ground.y, z, 0.92, 2.1);
+    }
     for (const n of g.npcs.values()) {
       if (this.batch.count > actorLimit - 3) break;
       if (n.visible && n.mode !== 'crew') this.place(g, n);

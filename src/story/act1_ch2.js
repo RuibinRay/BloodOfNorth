@@ -3,7 +3,7 @@
 // Like Chapter 1, every step handler rebuilds its scene from scratch so it serves play, loading and tests.
 import * as THREE from 'three';
 import { heightAt, riverX, forestDensity } from '../world/terrain.js';
-import { shared, M, at, box, cyl, cone, tint, merge } from '../world/geo.js';
+import { shared, M, at, box, cyl, cone, sphere, tint, merge } from '../world/geo.js';
 import { CAST, RAIDER_LOOKS, HINTS } from '../data/act1.js';
 import { CAMP, LEANTO, BANK_W, BANK_E, COLLAPSE } from '../data/act1_ch2.js';
 import { clamp, damp, dampAngle, lerp } from '../core/util.js';
@@ -47,7 +47,10 @@ export class Chapter2 {
     g.player.showBackAxe(true);
     if (!g.inventory.has('father_axe')) g.inventory.add('father_axe', 1, true);
     if (!g.inventory.has('bow')) g.inventory.add('bow', 1, true);
-    if (g.inventory.count('arrow') < 8) g.inventory.add('arrow', 8 - g.inventory.count('arrow'), true);
+    if (!this.st.flags.winterQuiver) {
+      if (g.inventory.count('arrow') < 8) g.inventory.add('arrow', 8 - g.inventory.count('arrow'), true);
+      this.st.flags.winterQuiver = true;
+    }
     g.audio.setMusic('sorrow');
 
     SAPLINGS.forEach(([dx, dz], i) => {
@@ -64,13 +67,20 @@ export class Chapter2 {
     w.addInteractable({ id: 'shelter', x: LEANTO[0], z: LEANTO[1], r: 2.8, priority: 1, label: 'Mend the lean-to', enabled: () => g.quests.at('q_white', 'shelter'), use: () => this.mendShelter() });
     w.addInteractable({ id: 'bedroll', x: LEANTO[0], z: LEANTO[1], r: 2.8, priority: 1, label: 'Sleep', enabled: () => g.quests.at('q_white', 'sleep'), use: () => this.sleep() });
     w.addInteractable({ id: 'cook', x: CAMP.x, z: CAMP.z, r: 2.6, label: 'Cook venison and eat', enabled: () => g.quests.at('q_white', 'cook'), use: () => this.cook() });
+    w.addInteractable({ id: 'spareArrows', x: LEANTO[0], z: LEANTO[1], r: 2.8, label: 'Refill quiver',
+      enabled: () => g.quests.at('q_white', 'food') && this.needsArrows(), use: () => {
+        g.inventory.add('arrow', 6); this.atTracks = false; this.hint('tracks2'); g.autosave();
+      } });
     w.addInteractable({ id: 'cutwire', pos: () => this.wolf.pos, r: 2.4, priority: 2, label: 'Cut the wire from her leg',
-      enabled: () => g.quests.at('q_white', 'wolf') && this.wolf && this.wolf.w.state === 'eat' && !this.wolfResolved, use: () => this.cutWire() });
+      enabled: () => g.quests.at('q_white', 'snare') && this.wolf && this.wolf.w.state === 'eat' && !this.wolfResolved, use: () => this.cutWire() });
     w.addInteractable({ id: 'feedwolf', pos: () => this.wolf.pos, r: 8, label: 'Throw her a share of the meat',
       enabled: () => g.quests.at('q_white', 'wolf') && this.wolf && !this.wolf.dead && !this.wolfResolved && g.inventory.has('venison', 2) && this.wolf.w.state !== 'eat', use: () => this.feedWolf() });
     this.tracks = w.makeTracks(TRACKS2, 1.2);
     this.tracks.visible = false;
-    g.events.on('wound', (kind, a) => { if (kind === 'wolf' && a.w) { a.w.state = 'retreat'; a.w.t = 2.5; g.ui.subtitle('', 'He thought of his mother running back for the axe, and lowered the bow.', 4.5); } }); // she cannot be killed: the story has him spare her
+    g.events.on('wound', (kind, a) => { if (kind === 'wolf' && a.w && !this.wolfResolved) {
+      if (a.w.state !== 'eat') { a.w.state = 'retreat'; a.w.t = 2.5; }
+      g.ui.subtitle('', 'He thought of his mother running back for the axe, and lowered the bow.', 4.5);
+    } });
   }
   enter(thatch = true) { this.build(); if (thatch) this.addThatch(); }
 
@@ -85,6 +95,18 @@ export class Chapter2 {
   // =====================================================================================
   // Camp tasks
   // =====================================================================================
+  needsArrows() {
+    return !this.g.inventory.has('arrow') && !this.g.wildlife.arrows.some(a => !a.stuck);
+  }
+  quiverMarker() {
+    const [x, z] = LEANTO;
+    return { x, z, y: heightAt(x, z) + 1.6 };
+  }
+  huntMarker() {
+    // Stop on the tracks, outside the clearing. The player stalks and takes the shot.
+    const [x, z] = TRACKS2[1];
+    return this.atTracks ? null : { x, z, y: heightAt(x, z) + 0.7 };
+  }
   nextSpruce() {
     const p = this.g.player.pos;
     let best = Infinity, goal = null;
@@ -146,16 +168,24 @@ export class Chapter2 {
   // =====================================================================================
   // The wolf
   // =====================================================================================
-  spawnWolf() {
+  spawnWolf(eating = false) {
     const g = this.g, p = g.player.pos;
     if (this.wolf && !this.wolf.dead) return;
-    const a = g.wildlife.spawn('wolf', p.x + 14, p.z - 9, {});
+    const saved = eating && this.st.quests.q_white.snare;
+    const a = g.wildlife.spawn('wolf', saved?.x ?? p.x + (eating ? 4 : 14), saved?.z ?? p.z - (eating ? 2 : 9), {});
     a.hp = 1e6; a.model.scale.set(0.92, 0.9, 0.95); // thin
-    const leg = a.model.userData.legs && a.model.userData.legs[3];
-    if (leg) { this.snare = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.009, 4, 10), M.dark); this.snare.position.set(0, -0.5, 0); this.snare.rotation.x = Math.PI / 2; leg.add(this.snare); }
+    // Two turns of rusty wire and a loose loop on the lower hind leg.
+    const leg = a.model.userData.legs[2], knee = leg.children[1];
+    const wire = (r, x, y, tilt) => tint(at(new THREE.TorusGeometry(r, 0.012, 5, 14), x, y, 0.01, tilt), 0xb9783c, 0.15, 2);
+    this.snare = new THREE.Mesh(merge([wire(0.052, 0, -0.12, 1.45), wire(0.053, 0, -0.15, 1.72), wire(0.068, 0.09, -0.18, 0.32)]), M.vcPlain);
+    knee.add(this.snare);
     a.w = { state: 'approach', t: 0, ang: Math.random() * 6.28, dir: Math.random() < 0.5 ? 1 : -1 };
     a.ai = (an, dt) => this.wolfAI(an, dt);
     this.wolf = a; this.wolfResolved = false;
+    if (eating) {
+      a.w.state = 'eat'; a.yaw = saved?.yaw ?? Math.atan2(p.x - a.pos.x, p.z - a.pos.z);
+      return;
+    }
     g.ui.subtitle('', 'She was thin and grey and limping. She circled just outside the firelight, her eyes catching the flames.', 5);
     this.hint('wolf');
   }
@@ -177,27 +207,41 @@ export class Chapter2 {
       a.yaw = dampAngle(a.yaw, Math.atan2(tx - a.pos.x, tz - a.pos.z), 7, dt);
       a.pos.x += Math.sin(a.yaw) * a.speed * dt; a.pos.z += Math.cos(a.yaw) * a.speed * dt;
       g.world.resolve(a.pos, 0.3);
-    } else a.yaw = dampAngle(a.yaw, Math.atan2(dx, dz), 4, dt);
+    } else if (w.state !== 'eat') a.yaw = dampAngle(a.yaw, Math.atan2(dx, dz), 4, dt);
   }
   /** He throws her meat to the far side of the fire; while she eats he sees the snare. */
   feedWolf() {
     const g = this.g, p = g.player, a = this.wolf;
-    if (!a || a.dead || this.wolfResolved) return;
+    if (!a || a.dead || this.wolfResolved || !g.quests.at('q_white', 'wolf') || !g.inventory.has('venison', 2)) return;
     p.faceTarget = a.pos; p.h.play('cast', 0.7, { onEnd: () => { p.faceTarget = null; } });
     g.inventory.remove('venison', 1); g.audio.play('thud', { vol: 0.4 });
     a.w.state = 'eat';
+    a.yaw = Math.atan2(p.pos.x - a.pos.x, p.pos.z - a.pos.z);
+    this.st.quests.q_white.snare = { x: a.pos.x, z: a.pos.z, yaw: a.yaw };
+    g.quests.notify('event', 'wolfFed');
     g.ui.subtitle('', "Then he saw why she limped. Her back leg was caught in a trapper's wire snare, and the wire had cut into the bone. She was starving for the same reason he was.", 7);
-    g.after(2, () => g.ui.hint('While she eats, creep round behind her and press {interact} to cut the wire.'));
   }
   /** He cuts the wire with the axe; she snaps at him, misses, and limps off into the dark. */
   cutWire() {
     const g = this.g, p = g.player, a = this.wolf;
-    if (!a || this.wolfResolved) return;
-    p.faceTarget = a.pos; p.h.play('chop', 0.6, { onEnd: () => { p.faceTarget = null; } }); g.audio.play('split', { vol: 0.6 });
-    if (this.snare) { this.snare.removeFromParent(); this.snare = null; }
-    g.after(0.4, () => { g.audio.play('bite'); p.h.play('stagger', 0.5); a.yaw = Math.atan2(p.pos.x - a.pos.x, p.pos.z - a.pos.z); });
-    g.after(0.9, () => { a.w.state = 'leave'; a.w.t = 30; });
-    this.wolfDone('freed');
+    if (!a || this.wolfResolved || p.frozen || !g.quests.at('q_white', 'snare')) return;
+    a.model.userData.feeding = false;
+    if (this.meal) { this.meal.removeFromParent(); this.meal.geometry.dispose(); this.meal = null; }
+    p.frozen = true; p.equip('none'); p.showBackAxe(false); p.h.hold('R', 'father_axe');
+    p.faceTarget = a.pos;
+    p.h.play('chop', 0.6, {
+      hitAt: 0.55,
+      onHit: () => {
+        g.audio.play('split', { vol: 0.6 });
+        if (this.snare) { this.snare.removeFromParent(); this.snare.geometry.dispose(); this.snare = null; }
+      },
+      onEnd: () => {
+        p.frozen = false; p.faceTarget = null; p.h.hold('R', null); p.showBackAxe(true);
+        g.audio.play('bite'); p.h.play('stagger', 0.5); a.yaw = Math.atan2(p.pos.x - a.pos.x, p.pos.z - a.pos.z);
+        g.after(0.3, () => { a.w.state = 'leave'; a.w.t = 30; });
+        this.wolfDone();
+      },
+    });
   }
   onWolfKilled() { this.wolfDone('freed'); }
   wolfDone() {
@@ -206,7 +250,7 @@ export class Chapter2 {
     this.wolfResolved = true; this.hint(null);
     g.applyFx({ trait: { compassion: 1 }, flag: 'wolfFreed' });
     g.after(1.4, () => g.ui.subtitle('', 'She did not come back. But for the rest of that winter, no other wolf came near him either.', 5.5));
-    g.after(2.6, () => g.quests.notify('event', 'wolfDone'));
+    g.quests.notify('event', 'wolfDone');
   }
 
   fail(title, sub) {
@@ -338,16 +382,28 @@ export class Chapter2 {
     },
     'q_white.boughs'(r) { this.enter(false); this.hint('boughs'); if (!r) this.g.after(5.5, () => this.g.ui.subtitle('Eirik', 'Shelter first. Then food. That is what Father would say.', 4)); },
     'q_white.shelter'() { this.enter(false); this.g.ui.hint('Press {interact} at the lean-to to lay the boughs over it.'); },
-    'q_white.food'() { this.enter(); this.tracks.visible = true; this.act.ensureDeer(); this.hint('tracks2'); },
-    'q_white.harvest'(r) {
-      const g = this.g;
-      this.enter(); this.hint(null);
-      if (r) { // the carcass is not saved: put one beside the player
-        const a = g.wildlife.spawn('deer', g.player.pos.x + 2.5, g.player.pos.z - 2.5, {}); a.dead = true; a.state = 'dead';
-        this.st.quests.q_white.step--; this.act.onKill('deer', a, true);
-      }
+    'q_white.food'() {
+      this.enter(); this.tracks.visible = true; this.act.ensureDeer(); this.hint('tracks2');
+      this.atTracks = false; this.empty = false;
     },
-    'q_white.wolf'(r) { this.enter(); this.tracks.visible = false; if (r && !this.g.inventory.has('venison', 2)) this.g.inventory.add('venison', 3, true); this.spawnWolf(); },
+    'q_white.harvest'(r) {
+      this.enter(); this.tracks.visible = false; this.hint(null);
+      if (r) this.act.restoreDeer('q_white');
+    },
+    'q_white.wolf'() {
+      this.enter();
+      if (this.st.flags.wolfFreed) { this.g.quests.advance('q_white'); return; }
+      this.spawnWolf();
+    },
+    'q_white.snare'(r) {
+      this.enter();
+      if (this.st.flags.wolfFreed) { this.g.quests.advance('q_white'); return; }
+      if (r) this.spawnWolf(true);
+      this.wolf.model.userData.feeding = true;
+      this.meal = new THREE.Mesh(tint(at(sphere(0.13), 0, 0.06, 0.56, 0, 0, 0, 1.1, 0.55, 1.4), 0x933e28, 0.18, 5), M.vcPlain);
+      this.wolf.model.add(this.meal);
+      this.g.ui.hint('While she eats, creep round behind her and press {interact} to cut the wire.');
+    },
     'q_white.return'(r) { this.enter(); this.hint(null); if (!r) this.g.ui.subtitle('Eirik', 'Back to the fire. Before anything else smells it.', 4); },
     'q_white.cook'() { this.enter(); this.hint('cook'); },
     'q_white.sleep'() { this.enter(); this.g.ui.hint('Press {interact} at the lean-to to sleep.'); },
@@ -419,7 +475,19 @@ export class Chapter2 {
     }
 
     if (q.at('q_white', 'return') && dist(p.pos, CAMP.x, CAMP.z) < 7) q.notify('reach', 'camp3');
-    if (q.at('q_white', 'food') && this.t % 5 < dt) A.ensureDeer();
+    if (q.at('q_white', 'food')) {
+      if (this.t % 5 < dt) A.ensureDeer();
+      const empty = this.needsArrows();
+      if (empty !== this.empty) {
+        this.empty = empty;
+        if (empty) g.ui.hint('Out of arrows. Return to the lean-to and press {interact} to refill your quiver.');
+        else this.hint('tracks2');
+      }
+      if (!empty && !this.atTracks && dist(p.pos, ...TRACKS2[1]) < 2.3) {
+        this.atTracks = true;
+        if (g.guided) this.hint('bow');
+      }
+    }
     if (this.tracks.visible) {
       const m = this.tracks.userData.mat, s = g.sense;
       m.opacity = lerp(0.6, 1, s); m.color.setRGB(lerp(0.12, 1.0, s), lerp(0.13, 0.72, s), lerp(0.16, 0.25, s));

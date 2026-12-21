@@ -2,6 +2,7 @@
 import { ORDER } from '../../src/data/chapters.js';
 import { ART } from '../../src/data/art.js';
 import { readSave } from '../../src/core/save.js';
+import { rng } from '../../src/core/util.js';
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const assert = (ok, message) => { if (!ok) throw new Error(message); };
@@ -220,4 +221,83 @@ export async function winterResume() {
   await d.use(); await d.run(4);
   assert(q.at('q_white', 'food') && !g.inventory.count('bough'), 'shelter did not use the boughs');
   return 'resumed mid-gather, cut remaining trees and repaired the shelter';
+}
+
+// A separate edge case at the shelter. Start the hunt with an empty quiver.
+export async function emptyQuiver() {
+  g.loadGame('campaign');
+  g.inventory.remove('arrow', 99, true); await d.run(1);
+  assert(g.interaction?.id === 'spareArrows' && g.story.markerFor(q.step('q_white')), 'no way to replenish arrows');
+  await d.use(); await d.run(1);
+  assert(saved().inventory.arrow === 6 && g.interaction?.id !== 'spareArrows', 'refill missing or repeatable when full');
+  return 'restocked an empty quiver at the shelter';
+}
+
+// Fresh visits use the checkpoints made by actual play on the previous page.
+export async function hunt() {
+  const random = Math.random;
+  Math.random = rng(42);
+  try {
+    g.loadGame('campaign'); await d.run(1);
+    assert(q.at('q_white', 'food'), 'hunt did not resume');
+    await walkToMarker(32);
+    assert(g.story.ch2.atTracks, 'walk did not reach the tracks ' + JSON.stringify(g.player.pos));
+    await d.tap('KeyC'); await d.tap('Digit2');
+    const start = g.inventory.count('arrow');
+    // Track a grazing deer, aim above the neck to allow for drop, then fire the bow.
+    for (let i = 0; i < 40 && q.at('q_white', 'food') && g.inventory.has('arrow'); i++) {
+      const deer = g.wildlife.animals.filter(a => a.kind === 'deer' && !a.dead && !a.dest && a.speed < 0.1 && a.t > 2.3);
+      deer.sort((a, b) => a.pos.distanceTo(g.player.pos) - b.pos.distanceTo(g.player.pos));
+      const a = deer[0];
+      if (!a) { await d.run(0.5); continue; }
+      const range = a.pos.distanceTo(g.player.pos);
+      await d.aimAt(a.pos.x + Math.sin(a.yaw) * 0.7, a.pos.y + 1.59 + 3.25 * (range / 48) ** 2, a.pos.z + Math.cos(a.yaw) * 0.7);
+      await d.loose();
+    }
+    assert(q.at('q_white', 'harvest'), 'hunt failed, arrows left ' + g.inventory.count('arrow'));
+    assert(saved().quests.q_white.carcass && saved().inventory.arrow === g.inventory.count('arrow'), 'hunt checkpoint');
+    return 'followed the tracks, hunted with ' + (start - g.inventory.count('arrow')) + ' arrow(s)';
+  } finally { Math.random = random; }
+}
+
+export async function harvest() {
+  const before = saved();
+  g.loadGame('campaign'); await d.run(1);
+  const { x, z } = before.quests.q_white.carcass, body = g.story.deerBody;
+  assert(body.pos.x === x && body.pos.z === z && before.inventory.arrow === g.inventory.count('arrow'), 'deer moved or arrows changed');
+  const meat = g.inventory.count('venison');
+  const label = await walkToMarker();
+  assert(g.interaction?.id.startsWith('body'), 'harvest out of reach ' + label);
+  await d.use(); await d.run(1);
+  assert(q.at('q_white', 'return') && !g.story.ch2.wolf && g.inventory.count('venison') === meat + 3, 'harvest or return');
+  const path = await walkToMarker();
+  assert(q.at('q_white', 'wolf'), 'did not reach camp ' + path + ' ' + el('#toasts').textContent + ' ' + JSON.stringify(g.player.pos));
+  await walkToMarker(16);
+  for (let i = 0; i < 40 && g.interaction?.id !== 'feedwolf'; i++) await d.run(0.25);
+  assert(g.interaction?.id === 'feedwolf', 'wolf never reached the fire');
+  await d.use(); await d.run(1);
+  assert(q.at('q_white', 'snare') && saved().inventory.venison === meat + 2, 'missing snare checkpoint');
+  return 'harvested, returned to camp and fed the wolf';
+}
+
+export async function rescue() {
+  const before = saved(), meat = before.inventory.venison, compassion = before.traits.compassion || 0;
+  g.loadGame('campaign'); await d.run(1);
+  const wolf = g.story.ch2.wolf;
+  assert(wolf.w.state === 'eat' && wolf.pos.x === before.quests.q_white.snare.x && g.inventory.count('venison') === meat, 'feeding lost');
+  await walkToMarker(15);
+  assert(g.interaction?.id === 'cutwire', 'snare unreachable ' + JSON.stringify(g.player.pos));
+  await d.run(0.6); g.draw(); await wait(350); await d.run(0.2); g.draw(); await wait(220); await snap('winter-rescue');
+  assert(g.player.cam.pair > 0.8 && wolf.model.userData.feeding, 'guided view did not frame the rescue');
+  await d.use(); await d.run(3);
+  assert(q.at('q_white', 'cook') && saved().flags.wolfFreed && saved().traits.compassion === compassion + 1, 'wolf rescue');
+  assert(!g.player.frozen && !g.story.ch2.snare && !g.story.ch2.meal && !g.player.cam.animal, 'rescue cleanup');
+  for (const [id, target] of [['cook', 'sleep'], ['bedroll', 'wake']]) {
+    await walkToMarker(20);
+    assert(g.interaction?.id === id, 'missing ' + id + ' at ' + JSON.stringify(g.player.pos));
+    await d.use(); await d.run(4);
+    assert(q.at(id === 'cook' ? 'q_white' : 'q_ice', target), 'missing ' + target);
+  }
+  assert(g.inventory.count('venison') === meat - 1 && g.player.hunger > 90 && q.isDone('q_white'), 'meal or chapter transition');
+  return 'cut the snare, gained compassion, cooked, slept and opened Thin Ice';
 }

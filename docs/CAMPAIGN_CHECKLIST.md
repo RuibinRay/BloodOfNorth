@@ -108,8 +108,9 @@ The fire is embers. The smoke over the fjord is still rising. Nobody is coming.
 - [ ] Mend the lean-to
 - [ ] Find food. Fresh deer tracks lead away from the old birch
 - [ ] Harvest the deer
-- [ ] A thin she-wolf circles the fire. Throw her a share of the meat
 - [ ] Carry the meat back to the fire
+- [ ] A thin she-wolf circles the fire. Throw her a share of the meat
+- [ ] Cut the wire from her leg
 - [ ] Cook the venison and eat
 - [ ] Sleep in the shelter
 

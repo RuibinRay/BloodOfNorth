@@ -226,7 +226,11 @@ export class Act1 {
     const g = this.g;
     if (kind === 'wolf') return this.ch2.onWolfKilled(a);
     if (kind === 'deer') { this.st.flags.cleanKill = !!vital || !a.wounded; this.deerBody = a; }
-    const id = 'body' + Math.random().toString(36).slice(2, 7);
+    this.registerHarvest(kind, a);
+    g.quests.notify('kill', kind);
+  }
+  registerHarvest(kind, a) {
+    const g = this.g, id = 'body' + Math.random().toString(36).slice(2, 7);
     g.world.addInteractable({ id, pos: () => a.pos, r: kind === 'deer' ? 2.6 : 1.9, label: kind === 'deer' ? 'Harvest the deer' : 'Pick up the hare', priority: 2, use: () => {
       g.world.removeInteractable(id);
       g.player.h.play('pickup', 0.6);
@@ -235,7 +239,14 @@ export class Act1 {
       if (kind === 'deer') { g.inventory.add('venison', 3); g.inventory.add('hide', 1, true); g.quests.notify('event', 'harvestDeer'); }
       else g.inventory.add('hare', 1);
     } });
-    g.quests.notify('kill', kind);
+  }
+  restoreDeer(qid) {
+    const g = this.g, p = g.player.pos, saved = this.st.quests[qid].carcass;
+    const a = g.wildlife.spawn('deer', saved?.x ?? p.x + 2.5, saved?.z ?? p.z - 2.5, { stag: saved?.stag });
+    a.dead = true; a.state = 'dead'; a.yaw = saved?.yaw ?? a.yaw;
+    a.model.rotation.y = a.yaw;
+    this.deerBody = a;
+    this.registerHarvest('deer', a);
   }
   ensureHares() {
     const g = this.g, n = g.wildlife.count('hare');
@@ -318,10 +329,9 @@ export class Act1 {
     },
     'q_hunt.harvest'(r) {
       const n = this.npc('ragnar'), g = this.g;
-      if (r) { // the carcass is not saved: put a fresh one beside the player
+      if (r) {
         n.teleport(g.player.pos.x + 3, g.player.pos.z + 3); this.fieldRagnar(n);
-        const a = g.wildlife.spawn('deer', g.player.pos.x + 2.5, g.player.pos.z - 2.5, {}); a.dead = true; a.state = 'dead';
-        this.st.quests.q_hunt.step--; this.onKill('deer', a, this.st.flags.cleanKill);
+        this.restoreDeer('q_hunt');
       }
       n.follow(g.player, { dist: 3.2 }); n.crouch = false;
       this.hint(null);
@@ -706,7 +716,13 @@ export class Act1 {
     ], { skippable: false, onEnd: () => { g.ui.fade(true, 2.5).then(() => { this.st.stage = 'ch1done'; g.autosave(); this.showChapterEnd(); }); } }));
   }
   showChapterEnd() { this.g.setMode('ui'); this.g.ui.showChapterEnd(); }
-  onSave() { if (this.st.stage === 'open') this.open.onSave(); }
+  onSave() {
+    if (this.st.stage === 'open') this.open.onSave();
+    for (const id of ['q_hunt', 'q_white']) if (this.g.quests.at(id, 'harvest') && this.deerBody) {
+      const { pos, yaw, stag } = this.deerBody;
+      this.st.quests[id].carcass = { x: pos.x, z: pos.z, yaw, stag };
+    }
+  }
   /** Start the open-world prototype the same way. */
   beginOpen() {
     const g = this.g, st = this.st;
@@ -915,12 +931,26 @@ export class Act1 {
     const m = step && step.marker;
     if (!m) return null;
     if (this.g.guided && step.key === 'bough') return this.ch2.nextSpruce();
+    if (step.id === 'food' && step.key === 'deer' && this.ch2.built) {
+      if (this.ch2.needsArrows()) return this.ch2.quiverMarker();
+      if (this.g.guided) return this.ch2.huntMarker();
+    }
     if (m.dyn && this.st.stage === 'act2') return this.a2.dyn(m.dyn);
     if (m.dyn && this.st.stage === 'ch3') return this.ch3.dyn(m.dyn);
     if (m.npc) { const n = this.npc(m.npc); return n && n.visible ? { x: n.pos.x, z: n.pos.z, y: n.pos.y + n.h.headHeight() + 0.45 } : null; }
     if (m.dyn === 'deerBody') return this.deerBody && !this.deerBody.harvested ? { x: this.deerBody.pos.x, z: this.deerBody.pos.z, y: this.deerBody.pos.y + 1.2 } : null;
     if (m.dyn === 'horse' || m.dyn === 'boat' || m.dyn === 'ship' || m.dyn === 'hound' || m.dyn === 'tooth') return this.open.dyn(m.dyn);
-    if (m.dyn === 'wolf') { const w = this.ch2.wolf; return w && !w.dead ? { x: w.pos.x, z: w.pos.z, y: w.pos.y + 1.3 } : null; }
+    if (m.dyn === 'wolf') {
+      const w = this.ch2.wolf;
+      if (!w || w.dead) return null;
+      const { x, y, z } = w.pos;
+      // Approach the snared hind leg from the side, clear of the wolf's muzzle.
+      if (this.g.guided && step.id === 'snare') {
+        const c = Math.cos(w.yaw), s = Math.sin(w.yaw);
+        return { x: x + 1.1 * c - 0.9 * s, z: z - 1.1 * s - 0.9 * c, y: y + 0.75 };
+      }
+      return { x, z, y: y + 1.3 };
+    }
     if (m.pos) {
       const pl = this.g.player.pos, k = m.pos.join();
       if (m.until && Math.hypot(pl.x - m.pos[0], pl.z - m.pos[1]) < m.until) this.markerSeen = k;

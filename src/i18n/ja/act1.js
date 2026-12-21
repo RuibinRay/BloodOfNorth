@@ -1,5 +1,7 @@
 // act1 in 日本語. Keys are the English as the game writes it; see src/i18n/i18n.js.
 export default {
+  "Refill quiver": "矢を補充する",
+  "Out of arrows. Return to the lean-to and press {interact} to refill your quiver.": "矢が尽きた。小屋に戻り、{interact}で矢を補充しよう。",
   "Firewood": "薪",
   "Split birch and pine. Enough of this is the difference between a hard winter and a last one.": "割った白樺と松。これが足りるかどうかで、厳しい冬になるか最後の冬になるかが決まる。",
   "Resource": "資源",
