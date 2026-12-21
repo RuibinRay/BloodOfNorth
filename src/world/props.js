@@ -173,11 +173,11 @@ export function well(ctx, x, z) {
   ctx.b.add(at(cyl(0.16, 0.13, 0.26, 8), x + 0.2, y + 1.25, z), M.plank);
   ctx.addCircle(x, z, 1.25);
 }
-export function dryingRack(ctx, x, z, ry) {
+export function dryingRack(ctx, x, z, ry, stocked = true) {
   const add = placer(ctx, x, z, ry), r = rng(((x + z) | 0) + 3);
   for (const s of [-1, 1]) for (const k of [-1, 1]) add(at(cyl(0.045, 0.05, 2.3, 5), s * 1.5, 1.1, k * 0.32, k * 0.28, 0, 0), M.timber);
   add(at(cyl(0.04, 0.04, 3.3, 5), 0, 2.1, 0, 0, 0, Math.PI / 2), M.timber);
-  for (let i = 0; i < 9; i++)
+  if (stocked) for (let i = 0; i < 9; i++)
     add(tint(at(sphere(0.1, 6, 5), -1.25 + i * 0.31, 1.78 + r() * 0.05, 0, 0, 0, r() * 0.2 - 0.1, 0.5, 2.6, 1), 0xb7ad96, 0.2, i), M.vc);
   ctx.addBox(x, z, 1.7, 0.4, ry, 1);
 }

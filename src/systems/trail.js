@@ -80,7 +80,7 @@ function approach(g, tracked, marker) {
   if (step.type === 'talk') return 1.65;
   if (step.type === 'activity') return 1.25;
   if (step.type === 'reach') return Math.max(0.85, (step.r || 0) - 0.6);
-  if (!g.guided || step.type !== 'event' || g.story?.stealthActive || g.player.float != null) return 0;
+  if ((!g.guided && !tracked.def?.site) || step.type !== 'event' || g.story?.stealthActive || g.player.float != null) return 0;
   if (step.marker?.npc) {
     const n = g.npcs.get(step.marker.npc);
     if (n?.visible && !n.dead && n.talk) return 1.65;
@@ -112,7 +112,7 @@ export class Trail {
     if (!ctrl || manual || !inp.held('trail') || p.crouch || p.dodgeT > 0 ||
         ['attack', 'block', 'interact', 'dodge', 'crouch', 'sprint'].some(k => inp.held(k))) return this.stop();
     if (!this.step && !inp.hit('trail')) return;
-    const tracked = g.quests.tracked()[0], step = tracked?.step;
+    const tracked = g.quests.fieldList()[0], step = tracked?.step;
     if (!step || (this.step && this.step !== step)) return this.stop();
     const mk = g.story.markerFor(step);
     if (!walkTarget(g, tracked, mk)) {

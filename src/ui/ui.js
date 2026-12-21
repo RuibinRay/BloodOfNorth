@@ -236,7 +236,8 @@ export class UI {
   setHUD(on) { this.e.hud.classList.toggle('hidden', !on); }
 
   refreshTracker() {
-    const list = this.g.quests.tracked();
+    const list = this.g.quests.fieldList();
+    this.fieldQuest = list[0]?.id;
     this.e.tracker.innerHTML = list.map(({ id, def, q, step }) => {
       const n = step.count > 1 ? ` <em>${Math.min(q.count, step.count)} / ${step.count}</em>` : ''; // the numbers need no words
       const progress = this.g.guided && ORDER.includes(id) ? `<small>${esc(tr('Chapter {0} / {1}', ORDER.indexOf(id) + 1, ORDER.length))} · ${esc(tr('Step {0} / {1}', q.step + 1, def.steps.length))} · ${esc(this.g.input.label('journal'))}</small>` : '';
@@ -346,7 +347,8 @@ export class UI {
       if (vis) span.style.left = W / 2 + d * ppd + 'px';
     };
     for (const c of this.compass) place(c.s, c.b, false);
-    const trk = g.quests.tracked()[0];
+    const trk = g.quests.fieldList()[0];
+    if (this.fieldQuest !== trk?.id) this.refreshTracker();
     const mk = g.settings.objectiveMarkers && trk ? g.story.markerFor(trk.step) : null;
     if (mk) place(this.objSpan, (Math.atan2(mk.x - p.pos.x, -(mk.z - p.pos.z)) * 180) / Math.PI, true); else this.objSpan.style.display = 'none';
     const wp = g.state.waypoint;
@@ -593,7 +595,7 @@ export class UI {
     const tname = tr(town && town.id === 'bjornstead' && g.state.quests.q_fifty ? 'Ravenhold' : town ? town.name : '');
     const here = mapRegion(pp, town), pick = this.mapPick && (this.mapPick !== 'town' || town) ? this.mapPick : here;
     const local = pick === 'town', realm = pick === 'realm', sea = pick !== 'valley';
-    const trk = g.quests.tracked()[0], mk = trk && g.settings.objectiveMarkers ? g.story.markerFor(trk.step) : null;
+    const trk = g.quests.fieldList()[0], mk = trk && g.settings.objectiveMarkers ? g.story.markerFor(trk.step) : null;
     const path = previewTrail(g, trk, mk);
     const V = local ? { x0: town.x - town.half, z0: town.z - town.half, w: town.half * 2, h: town.half * 2 } : realm ? REALM_VIEW : sea ? SEA_VIEW : { x0: -HALF, z0: -HALF, w: SIZE, h: SIZE }, H = 840, W = Math.round((H * V.w) / V.h);
     if (local) { this.townBase ||= {}; this.townBase[town.id] ||= this.buildSeaMap(V, town); }

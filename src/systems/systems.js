@@ -69,6 +69,15 @@ export class Quests {
       .map((id) => ({ id, def: this.defs[id], q: this.st[id], step: this.defs[id].steps[this.st[id].step] }))
       .sort((a, b) => (a.def.kind === 'main' ? 0 : 1) - (b.def.kind === 'main' ? 0 : 1));
   }
+  /** Keep save metadata and chapter logic on the main quest. Only nearby
+   *  work changes the field HUD, compass and walking target. */
+  fieldList() {
+    const pos = this.game.player.pos;
+    const list = this.tracked().filter(({ def }) => !def.site || Math.hypot(def.site.x - pos.x, def.site.z - pos.z) < 48);
+    const local = list.findIndex(t => t.def.site);
+    if (local > 0) list.unshift(...list.splice(local, 1));
+    return list;
+  }
 }
 
 // ---------------------------------------------------------------------------------------

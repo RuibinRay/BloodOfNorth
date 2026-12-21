@@ -12,6 +12,7 @@ import { initMaterials, shared, cullHazed } from './world/geo.js';
 import { World } from './world/world.js';
 import { greatAt } from './world/realm.js';
 import { visitLandmark } from './world/island_paths.js';
+import { installIslandJobs } from './systems/island_jobs.js';
 import { rideSwell, settle } from './world/float.js';
 import { Sky } from './world/sky.js';
 import { ContactShadows } from './world/contact.js';
@@ -102,6 +103,7 @@ class Game {
     this.cine = new Cine(this);
     this.story = new Act1(this);
     this.story.init();
+    this.updateIslandJobs = installIslandJobs(this);
     this.playtest = new Playtest(this); // the playtest recorder (0.30): time and falls per step, F8 notes
     this.player.teleport(-26, 70, 1.2);
     this.applySettings();
@@ -185,6 +187,7 @@ class Game {
     this.renderer.info.reset();
     rideSwell(this, this.frameDt || 1 / 60); // ships, and those aboard, ride the swell for this picture only (float.js)
     this.contacts.update(this);
+    this.updateIslandJobs?.();
     this.world.veg.update(this.camera, this.scene.fog.density); // only the trees, rocks and grass worth drawing from here
     cullHazed(this.camera, this.scene.fog.density);             // and no far island or far town the haze has taken
     if (this.settings.bloom !== false && this.settings.quality !== 'low' && this.composer) {
@@ -252,6 +255,13 @@ class Game {
     this.ui.hideMain(); this.ui.e.panel.classList.remove('on');
     this.setMode('play'); this.input.lock();
     this.story.restore();
+    // Chapter setup can place Eirik back at a landing. A checkpoint made
+    // while working at an island site should resume at the saved workbench.
+    const saved = this.state.player;
+    if (saved && this.mode === 'play' && !this.player.frozen && this.quests.tracked().some(({ def }) =>
+      def.site && Math.hypot(saved.x - def.site.x, saved.z - def.site.z) < 48)) {
+      this.player.teleport(saved.x, saved.z, saved.yaw);
+    }
     this.ui.refreshTracker();
   }
   /** Start at the opening of any chapter, with everything before it taken as played: the quests done, and what Eirik

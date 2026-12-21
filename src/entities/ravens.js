@@ -62,6 +62,14 @@ export class Ravens {
     };
     // the black brother never leaves the boy; while she is away he circles higher, a beacon to find from the air
     const a = this.t * 0.9, br = this.eye ? 4.5 : 2.4, bh = this.eye ? 7 : 2.9;
+    // Circle in the daylight at the shaft entrance while Eirik is underground.
+    const mine = g.world.mine;
+    if (!this.eye && p.pos.x < mine.x + 2 && p.pos.x > mine.x - 33 && Math.abs(p.pos.z - mine.z) < 6) {
+      drift(b, mine.x + 5 + Math.cos(a) * br, mine.y + bh, mine.z + Math.sin(a) * br, 4);
+      drift(w, mine.x + 6 + Math.cos(a) * 3.6, mine.y + 5.2, mine.z - Math.sin(a) * 3.6, 4);
+      flap(b, 11); flap(w, 9);
+      return;
+    }
     const hr = this.harryT;
     if (hr && hr.t > 0 && !hr.e.dead) { // harrying: all beak and wings in someone's face
       hr.t -= dt;

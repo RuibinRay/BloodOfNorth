@@ -6,6 +6,7 @@ import { GREAT } from './layout.js';
 import { pole } from './realm_props.js';
 import * as P from './props.js';
 import { rng } from '../core/util.js';
+import { buildMine } from './mine.js';
 
 const Q = Math.PI / 2;
 function yard(ctx, x, z, yaw, y = heightAt(x, z)) {
@@ -27,11 +28,12 @@ function yard(ctx, x, z, yaw, y = heightAt(x, z)) {
   return { point, put, beam, block, post, paint, yaw, y };
 }
 
-// The vein breaks through the hillside. Shoring and a barred drift mark the
-// end of the ore track, with an open sorting area in front.
-function mine(ctx, { put, paint, post, block, point, yaw }) {
+function mine(ctx, site) {
+  const { put, paint, post, block, point, yaw } = site;
+  buildMine(ctx, site);
   const R = rng(820);
   for (let i = -5; i <= 5; i++) {
+    if (Math.abs(i) < 3) continue;
     const h = 10 - Math.abs(i) * 1.25 + R() * 1.6;
     const u = i * 2.04, v = 8.4 - Math.abs(i) * 0.9;
     put(sphere(1, 8, 5).scale(2.6, h * 0.7, 3.1), M.stone, u, h * 0.29, v, 0.1, R(), R() * 0.45);
@@ -42,12 +44,10 @@ function mine(ctx, { put, paint, post, block, point, yaw }) {
     }
     block(u, v, 2.3, 5.2, h);
   }
-  put(box(5.2, 4.45, 0.6), M.dark, 0, 2.06, 4.25);
-  block(0, 4.2, 5.5, 1, 4.4);
+  put(sphere(1, 10, 5).scale(5.8, 2.25, 2.5), M.stone, 0, 6.7, 5.15);
   for (const k of [-1, 1]) {
     post(k * 2.55, 3.45, 4.8, 0.32);
     put(box(0.3, 2.5, 0.37), M.plank, k * 1.76, 3.56, 3.4, 0, 0, k * 0.78);
-    put(box(4.8, 0.28, 0.16), M.timber, 0, 1.6, 3.85, 0, 0, k * 0.49);
     put(box(0.14, 0.11, 11), M.iron, k * 0.82, 0.12, -1.8);
     P.woodpile(ctx, ...point(k * 6, -3.8), yaw, 4, 7);
   }
@@ -114,6 +114,11 @@ function watch(ctx, { put, point, yaw }) {
 }
 
 function kilns(ctx, { point, put, paint, y, yaw, beam }) {
+  put(cyl(0.47, 0.57, 0.78, 9), M.bark, -3.5, 0.39, 1.3);
+  put(box(0.52, 0.25, 0.44), M.iron, -3.5, 0.88, 1.3);
+  put(box(1.09, 0.21, 0.57), M.iron, -3.5, 1.1, 1.3);
+  put(cone(0.24, 0.48, 7), M.iron, -2.77, 1.09, 1.3, 0, 0, -Q);
+  ctx.addCircle(...point(-3.5, 1.3), 0.6, 1.2);
   for (const side of [-1, 1]) {
     const u = side * 5.4;
     put(cyl(2.15, 3.5, 5.3, 12), M.stone, u, 2.55, 3);
@@ -187,7 +192,7 @@ function landing(ctx, { put, point, post, yaw, beam }) {
     }
     put(box(6.1, 0.32, 11.2, 2), M.thatch, k * 2.55, 4.51, 1.7, 0, 0, -k * 0.49);
     put(box(0.19, 0.29, 11.5), M.timber, k * 5.22, 3.11, 1.7);
-    P.dryingRack(ctx, ...point(k * 3, 2.4), yaw + Q);
+    P.dryingRack(ctx, ...point(k * 3, 2.4), yaw + Q, k > 0);
     P.barrel(ctx, ...point(k * 3.1, -2.4));
     P.crate(ctx, ...point(k * 3.6, 5.5), yaw + 0.4, 1);
   }
@@ -208,7 +213,15 @@ export function buildIslandSites(ctx, world) {
         world.addDeck({ x: X, z: Z, hw: 1.82, hl: 0.37, yaw, y });
       }
     }
-    sites[s.id](ctx, yard(ctx, x, z, yaw));
+    const site = yard(ctx, x, z, yaw);
+    if (s.id === 'jarnoy') world.mine = { x, z, y: site.y };
+    sites[s.id](ctx, site);
+    // A posted job where the trail ends. Keep the middle of the path open.
+    site.post(1.45, -0.8, 1.94, 0.09);
+    site.put(box(0.87, 1.04, 0.12), M.plank, 1.45, 1.41, -0.9);
+    site.paint(box(0.57, 0.75, 0.035), 0xe7cf98, 1.45, 1.41, -0.99);
+    for (let i = 0; i < 4; i++) site.put(box(0.35 - (i % 2) * 0.06, 0.026, 0.02), M.dark, 1.45, 1.62 - i * 0.1, -1.015);
+    site.paint(cyl(0.074, 0.074, 0.04, 8), 0x982d23, 1.45, 1.17, -1.01, Q);
     if (s.marsh) continue;
     for (let i = 0; i < path.length - 1; i++) {
       const [dx, dz] = path[i], [ex, ez] = path[i + 1], bearing = Math.atan2(ex - dx, ez - dz);

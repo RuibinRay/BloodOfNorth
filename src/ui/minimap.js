@@ -46,7 +46,7 @@ export class Minimap {
     }
     // turned so that the way the camera looks is up
     const cam = g.camera, d = cam.getWorldDirection(this._d || (this._d = cam.position.clone())), turn = -Math.PI / 2 - Math.atan2(d.z, d.x);
-    const trk = g.quests.tracked()[0], mk = trk && g.settings.objectiveMarkers ? g.story.markerFor(trk.step) : null;
+    const trk = g.quests.fieldList()[0], mk = trk && g.settings.objectiveMarkers ? g.story.markerFor(trk.step) : null;
     // Close companions otherwise disappear under the player arrow. Ease out to the full chart on release.
     const stealth = g.guided && g.settings.objectiveMarkers && g.story.stealthActive && g.quests.isActive('q_ice');
     const radius = stealth ? 39 : mk && p.trail.step ? Math.min(src.r, Math.max(16, Math.hypot(mk.x - p.pos.x, mk.z - p.pos.z) * 1.35)) : src.r;

@@ -53,7 +53,8 @@ function shelf(s, x, z, dx, dz, d, sh) {
   if (s.walk) {
     // A level yard with a feathered edge, never a vertical step in the footpath.
     const [u, v] = s.walk.path.at(-1);
-    top = lerp(s.walk.elevation, top, smoothstep(15, 32, Math.hypot(dx - u, dz - v)));
+    const yardX = s.id === 'jarnoy' ? Math.max(u - 35, Math.min(u, dx)) : u;
+    top = lerp(s.walk.elevation, top, smoothstep(15, 32, Math.hypot(dx - yardX, dz - v)));
     if (s.marsh) {
       // Keep the pools below the raised walk and bank the start into the causeway.
       const dist = nearPolyline(dx, dz, s.walk.path, 7);
@@ -104,6 +105,7 @@ export function localChartAt(x, z) {
 export function clearWalk(s, dx, dz, margin) {
   if (!s.walk) return true;
   const path = s.walk.path, [u, v] = path.at(-1);
+  if (s.id === 'jarnoy' && dx > u - 39 - margin && dx < u && Math.abs(dz - v) < 10 + margin) return false;
   return Math.hypot(dx - u, dz - v) > 10 + margin && nearPolyline(dx, dz, path, margin) >= margin;
 }
 /** Which stretch of mainland coast (x, z) lies on, or null. */

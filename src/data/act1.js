@@ -1,5 +1,7 @@
 // Act I, Chapter 1 — "The Night of Ashes": items, cast, quests and dialogue. Pure data.
 
+import { ISLAND_JOBS } from './island_jobs.js';
+
 export const ITEMS = {
   firewood: { name: 'Firewood', desc: 'Split birch and pine. Enough of this is the difference between a hard winter and a last one.', cat: 'Resource' },
   arrow: { name: 'Arrows', desc: 'Ash shafts fletched with goose feather. Retrieve the ones that miss.', cat: 'Ammunition' },
@@ -39,6 +41,7 @@ export const RAIDER_LOOKS = [
 ];
 
 export const QUESTS = {
+  ...ISLAND_JOBS,
   q_morning: {
     title: 'The Last Good Day', kind: 'main', xp: 20, next: 'q_wood',
     desc: 'Late autumn in Hrafnvik. Frost on the turf roofs, and work to be done before the snows.',

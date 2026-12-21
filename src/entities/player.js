@@ -578,7 +578,10 @@ export class Player {
     const want = lerp(lerp(follow, 2.5, this.exK), 1.75, cam.aimK);
     let d = want;
     for (let s = 0.5; s <= want; s += 0.3) {
-      if (ty + dirY * s < 5.2 && g.world.pointInBox(tx + dirX * s, tz + dirZ * s, 0.3)) { d = Math.max(0.45, s - 0.45); break; }
+      const px = tx + dirX * s, py = ty + dirY * s, pz = tz + dirZ * s;
+      if ((py < 5.2 && g.world.pointInBox(px, pz, 0.3)) || g.world.mineCameraBlocked(px, py, pz)) {
+        d = Math.max(0.45, s - 0.45); break;
+      }
     }
     cam.dist = d < cam.dist ? d : damp(cam.dist, d, 5, dt);
     let x = tx + dirX * cam.dist, y = ty + dirY * cam.dist, z = tz + dirZ * cam.dist;

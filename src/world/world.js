@@ -87,6 +87,14 @@ export class World {
     }
     return null;
   }
+  // Red Iron Mine runs due west. Keep the camera below the vaulted lining
+  // even when the player looks down or backs up against a side wall.
+  mineCameraBlocked(x, y, z) {
+    const m = this.mine, v = m.x - x, u = Math.abs(z - m.z);
+    if (v < 3.2 || v > 37 || u > 10.5) return false;
+    const width = 2.7 + 2.6 * clamp((v - 15) / 3, 0, 1);
+    return v > 31.5 || u > width || y - m.y > 4.55 + (width - 2.7) * 0.42 - u / width;
+  }
   /** True if a tall wall (building) blocks the straight line between two points. */
   losBlocked(ax, az, bx, bz, minH = 1.5) {
     for (const b of this.boxes) {
